@@ -227,6 +227,19 @@
       var tx = BC.el('div', 'lg-txt', entry.text);
       li.appendChild(tx);
     }
+    if (entry.photo) {
+      var ph = BC.el('img', 'lg-shot');
+      ph.src = entry.photo;
+      ph.alt = 'What the crew is looking at';
+      ph.loading = 'lazy';
+      ph.title = 'Click to enlarge';
+      ph.onclick = function () {
+        BC.modal.open('<img class="shot-big" src="' + esc(entry.photo) + '" alt="">' +
+                      '<p class="shot-cap">' + esc(entry.from) + ' · ' +
+                      BC.fmtClock(entry.t) + '</p>');
+      };
+      li.appendChild(ph);
+    }
     if (entry.clip) {
       BC.Radio.store(entry.n, entry.clip);
       var b = BC.el('button', 'lg-play', '▶ ' + (entry.clip.dur || '?') + 's');

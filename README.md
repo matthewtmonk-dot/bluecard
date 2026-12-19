@@ -98,6 +98,34 @@ change.
 
 ---
 
+## The photo library
+
+`img/lib/` holds 65 stills carried over from the first version of this project
+(`blue_card-command`), where they were stored as nine grid contact sheets and so
+could not be used individually. [`tools/slice-library.py`](tools/slice-library.py)
+cuts them up:
+
+- **Four more sites** — ranch, duplex, apartments, warehouse — each with a real
+  photographed condition ladder (`-front`, `-growth`, `-out`) and two side views.
+  These are genuine separate photographs, not derived.
+- **Nine crew views per site** — `force`, `entry`, `attack`, `search`, `found`,
+  `extension`, `roof`, `rear`, `overhaul`.
+- **Nine shared views** — `command`, `water`, `aerial`, `ondeck`, `scba`,
+  `rehab`, `victim`, `removal`, `medical`.
+
+The shared views are wired up now: when a crew reports something you would
+actually be looking at, the picture is attached to that radio transmission in
+the log, and clicking it opens it full size. A supply line established shows the
+hydrant; a victim located shows the victim; on deck shows the crew staged.
+
+The four new sites are **not scenarios yet** — the images and prompts are in
+place, but each still needs its compartments, units, victims and injects written.
+
+`public/catalog.json` in the old repo also holds 209 image-generation prompts
+across those sites; it is worth keeping if you ever want to extend the library.
+
+---
+
 ## How a session runs
 
 - The proctor clicks **Run a session**, picks a scenario, and shows the QR code.

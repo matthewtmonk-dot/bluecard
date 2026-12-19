@@ -99,7 +99,7 @@
         eng.say(searcher.label,
           'Priority traffic — ' + searcher.label + ' to Command. We have ' +
           d.def.label.toLowerCase() + ' located on ' + d.def.where +
-          '. We are removing.', 'priority');
+          '. We are removing.', 'priority', { photo: 'img/lib/shared-victim.jpg' });
       });
     });
 
@@ -108,7 +108,8 @@
       if (!searcher || !self.runs(searcher.id)) return;
       self.later(2, function () {
         eng.say(searcher.label, searcher.label + ' to Command, we are out the ' +
-          'Alpha side with the victim, transferring to Rescue.', 'unit');
+          'Alpha side with the victim, transferring to Rescue.', 'unit',
+          { photo: 'img/lib/shared-removal.jpg' });
       });
     });
 
@@ -122,7 +123,10 @@
         else if (a.objective === 'W/S') line = u.label + ' to Command, we have a supply line established.';
         else if (a.objective === 'O/D') line = u.label + ' to Command, we are on deck on ' + a.location + '.';
         else line = u.label + ' to Command, we are in position on ' + a.location + '.';
-        eng.say(u.label, line, 'unit');
+        /* a picture of the thing just reported, where we have one */
+        var shot = { 'W/S': 'water', 'O/D': 'ondeck', 'L/C': 'aerial' }[a.objective];
+        eng.say(u.label, line, 'unit',
+                shot ? { photo: 'img/lib/shared-' + shot + '.jpg' } : null);
       });
     });
   };
