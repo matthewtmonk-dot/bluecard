@@ -1,0 +1,4 @@
+# nothing to build, nothing to ignore except OS clutter
+Thumbs.db
+desktop.ini
+.DS_Store

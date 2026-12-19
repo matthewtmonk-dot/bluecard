@@ -1,0 +1,183 @@
+/* ai.js — runs any apparatus that no human is sitting in.
+   In solo practice that is everybody but you. In a hosted session it is
+   whichever seats nobody took. Units read back, sometimes wrongly, and
+   report what they find. */
+(function (BC) {
+
+  function AI(engine) {
+    this.eng = engine;
+    this.enabled = {};          // unitId -> true when the computer runs it
+    this.queue = [];            // delayed utterances
+    this.wrongChance = 0.18;    // how often a readback comes back wrong
+    this.bind();
+  }
+
+  AI.prototype.takeAll = function (exceptIds) {
+    var self = this, skip = exceptIds || [];
+    Object.keys(this.eng.units).forEach(function (id) {
+      self.enabled[id] = skip.indexOf(id) < 0;
+    });
+  };
+
+  AI.prototype.release = function (id) { this.enabled[id] = false; };
+  AI.prototype.take = function (id) { this.enabled[id] = true; };
+  AI.prototype.runs = function (id) { return !!this.enabled[id]; };
+
+  AI.prototype.later = function (sec, fn) {
+    this.queue.push({ at: this.eng.clock + sec, fn: fn });
+  };
+
+  AI.prototype.tick = function () {
+    var now = this.eng.clock, due = [], keep = [];
+    this.queue.forEach(function (q) { (q.at <= now ? due : keep).push(q); });
+    this.queue = keep;
+    due.forEach(function (q) { try { q.fn(); } catch (e) { console.error(e); } });
+  };
+
+  /* ── wrong readbacks, the way they actually come out ───────────── */
+  AI.prototype.garble = function (o) {
+    var u = this.eng.units[o.to];
+    var kinds = [];
+
+    var prep = BC.taskPrep(o.task);
+    var at = o.location ? ' ' + prep + ' ' + o.location : '';
+
+    /* drop the objective entirely — the commonest one */
+    kinds.push(u.label + ' copies, ' + o.task + at + '.');
+
+    /* wrong side */
+    var sides = ['the Alpha side', 'the Bravo side', 'the Charlie side', 'the Delta side'];
+    var other = sides.filter(function (s) { return s !== o.location; });
+    kinds.push(u.label + ' copies, ' + o.task + ' ' + prep + ' ' +
+               other[Math.floor(Math.random() * other.length)] + ', ' +
+               BC.objLabel(o.objective) + '.');
+
+    /* wrong objective */
+    var objs = BC.VOCAB.objective.filter(function (x) { return x.code !== o.objective; });
+    kinds.push(u.label + ' copies, ' + o.task + at + ', ' +
+               BC.objLabel(objs[Math.floor(Math.random() * objs.length)].code) + '.');
+
+    /* bare acknowledgement — no repeat-back at all */
+    kinds.push(u.label + ' copies.');
+
+    return kinds[Math.floor(Math.random() * kinds.length)];
+  };
+
+  AI.prototype.bind = function () {
+    var self = this, eng = this.eng;
+
+    /* answer an order */
+    BC.bus.on('orderSent', function (o) {
+      if (!self.runs(o.to)) return;
+      var delay = 2 + Math.floor(Math.random() * 4);
+      self.later(delay, function () {
+        if (!eng.orders.filter(function (x) { return x.id === o.id; })[0]) return;
+        var wrong = !o.correctedOnce && Math.random() < self.wrongChance;
+        eng.readback(o.id, !wrong, wrong ? self.garble(o) : null);
+      });
+    });
+
+    BC.bus.on('orderResent', function (o) {
+      if (!self.runs(o.to)) return;
+      self.later(2 + Math.floor(Math.random() * 3), function () {
+        eng.readback(o.id, true);
+      });
+    });
+
+    /* scripted lines */
+    BC.bus.on('scriptDue', function (d) {
+      if (!self.runs(d.unit.id)) return;
+      eng.say(d.unit.label, d.line.text, d.line.kind || 'unit');
+    });
+
+    /* a crew that finds somebody says so — this is the moment the
+       exercise is really about */
+    BC.bus.on('victimFound', function (d) {
+      var searcher = self.firstSearcher();
+      if (!searcher || !self.runs(searcher.id)) return;
+      self.later(2, function () {
+        eng.say(searcher.label,
+          'Priority traffic — ' + searcher.label + ' to Command. We have ' +
+          d.def.label.toLowerCase() + ' located on ' + d.def.where +
+          '. We are removing.', 'priority');
+      });
+    });
+
+    BC.bus.on('victimOut', function (v) {
+      var searcher = self.firstSearcher();
+      if (!searcher || !self.runs(searcher.id)) return;
+      self.later(2, function () {
+        eng.say(searcher.label, searcher.label + ' to Command, we are out the ' +
+          'Alpha side with the victim, transferring to Rescue.', 'unit');
+      });
+    });
+
+    /* in position */
+    BC.bus.on('inPosition', function (u) {
+      if (!self.runs(u.id) || !u.assignment) return;
+      self.later(1, function () {
+        var a = u.assignment, line;
+        if (a.objective === 'F/C') line = u.label + ' to Command, we have water on the fire.';
+        else if (a.objective === 'P/S') line = u.label + ' to Command, we are starting our primary.';
+        else if (a.objective === 'W/S') line = u.label + ' to Command, we have a supply line established.';
+        else if (a.objective === 'O/D') line = u.label + ' to Command, we are on deck on ' + a.location + '.';
+        else line = u.label + ' to Command, we are in position on ' + a.location + '.';
+        eng.say(u.label, line, 'unit');
+      });
+    });
+  };
+
+  AI.prototype.firstSearcher = function () {
+    var eng = this.eng, found = null;
+    Object.keys(eng.units).forEach(function (id) {
+      var u = eng.units[id];
+      if (!found && u.status === 'working' && u.assignment && u.assignment.objective === 'P/S') found = u;
+    });
+    return found;
+  };
+
+  /* ── CAN report a unit gives when Command asks ─────────────────── */
+  AI.prototype.askCAN = function (unitId) {
+    var eng = this.eng, u = eng.units[unitId];
+    if (!u) return;
+    var cname = eng.command.name || 'Command';
+    eng.say(cname, cname + ' to ' + u.label + ', give me a CAN report.', 'command');
+    if (!this.runs(unitId)) return;
+    var self = this;
+    this.later(3, function () {
+      var worst = eng.worstComp();
+      var cond = worst ? worst.label.toLowerCase() + ' is ' + eng.levelWord(worst.level)
+                       : 'conditions are improving';
+      var act = u.assignment
+        ? u.task || (u.assignment.task + ' on ' + u.assignment.location)
+        : 'standing by';
+      var line = u.label + ' to Command. Conditions — ' + cond + '. Actions — we are ' +
+        (u.assignment ? u.assignment.task + ' on ' + u.assignment.location +
+          ', assigned ' + BC.objLabel(u.assignment.objective) : 'staged with no assignment') +
+        '. Needs — ' + (u.assignment ? 'nothing at this time' : 'an assignment') + '.';
+      eng.say(u.label, line, 'unit');
+    });
+  };
+
+  /* ── the chief drives the transfer ─────────────────────────────── */
+  AI.prototype.chiefTransfer = function (chiefId, step) {
+    var eng = this.eng, u = eng.units[chiefId];
+    if (!u) return;
+    var base = eng.command.name || 'Command';
+    if (step === 'accept') {
+      /* transferCommand announces the assumption itself — don't say it twice */
+      eng.say(u.label, u.label + ' copies the rundown and the CAN report. ' +
+              'Positions match conditions.', 'command');
+      eng.transferCommand(chiefId, { rundown: true, can: true });
+      var self = this;
+      this.later(3, function () {
+        eng.say(u.label, u.label + ' confirms we remain ' +
+          (eng.command.strategy || 'offensive').toLowerCase() +
+          '. Continue all units, no additional alarm at this time.', 'command');
+      });
+    }
+  };
+
+  BC.AI = AI;
+
+})(window.BC);

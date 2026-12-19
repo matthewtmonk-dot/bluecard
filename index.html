@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Blue Card Command Trainer</title>
+<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%231d4ed8'/><text y='70' x='50' text-anchor='middle' font-size='58' fill='white' font-family='sans-serif'>BC</text></svg>">
+</head>
+<body>
+
+<!-- ───────────────────────── LOBBY ───────────────────────── -->
+<section id="lobby" class="screen active">
+  <div class="lobby-wrap">
+    <header class="lobby-head">
+      <div class="brand"><span class="brand-mark">BC</span>
+        <div><h1>Blue Card Command Trainer</h1>
+        <p class="sub">Radio communication &amp; incident command drill</p></div>
+      </div>
+    </header>
+
+    <div class="card-grid">
+      <button class="mode-card" data-mode="solo">
+        <span class="mc-icon">1</span>
+        <span class="mc-title">Practice alone</span>
+        <span class="mc-desc">You are Command. The other units are run by the computer — click to give orders, they read back and carry them out.</span>
+      </button>
+      <button class="mode-card" data-mode="host">
+        <span class="mc-icon">★</span>
+        <span class="mc-title">Run a session</span>
+        <span class="mc-desc">You are the proctor. You get the board, the log and the injects. Others scan a QR code to take a seat.</span>
+      </button>
+      <button class="mode-card" data-mode="join">
+        <span class="mc-icon">→</span>
+        <span class="mc-title">Join a session</span>
+        <span class="mc-desc">Enter the room code the proctor is showing, then pick your apparatus.</span>
+      </button>
+    </div>
+
+    <div id="lobbyPanel" class="lobby-panel" hidden></div>
+
+    <footer class="lobby-foot">
+      <span id="netBadge" class="badge badge-dim">Offline — solo play works</span>
+      <button id="btnAbout" class="link-btn">About &amp; settings</button>
+    </footer>
+  </div>
+</section>
+
+<!-- ───────────────────────── PLAY ───────────────────────── -->
+<section id="play" class="screen">
+  <header class="topbar">
+    <div class="tb-left">
+      <button id="btnLeave" class="icon-btn" title="Leave">‹</button>
+      <div class="tb-id"><strong id="tbSeat">—</strong><span id="tbScenario">—</span></div>
+    </div>
+    <div class="tb-mid">
+      <div class="clock" id="clock">00:00</div>
+      <div class="clock-sub" id="clockSub">Not started</div>
+    </div>
+    <div class="tb-right">
+      <span id="roomPill" class="pill" hidden></span>
+      <button id="btnPrompts" class="toggle-btn" title="Show or hide coaching prompts">Prompts <b>ON</b></button>
+      <button id="btnTabs" class="icon-btn only-narrow" title="Panels">☰</button>
+    </div>
+  </header>
+
+  <div class="tabbar only-narrow" id="tabbar">
+    <button data-tab="scene" class="active">Scene</button>
+    <button data-tab="radio">Radio</button>
+    <button data-tab="act">Actions</button>
+    <button data-tab="board">Board</button>
+  </div>
+
+  <main class="layout" id="layout">
+
+    <!-- Scene -->
+    <div class="pane pane-scene" data-pane="scene">
+      <div class="scene-head">
+        <div class="side-tabs" id="sideTabs"></div>
+        <div class="scene-meta" id="sceneMeta"></div>
+      </div>
+      <div class="scene-stage" id="sceneStage">
+        <img id="sceneImg" alt="">
+        <canvas id="fireFx"></canvas>
+        <div id="sceneNote" class="scene-note" hidden></div>
+        <div id="sceneBlocked" class="scene-blocked" hidden></div>
+      </div>
+      <div class="scene-foot" id="sceneFoot"></div>
+    </div>
+
+    <!-- Radio -->
+    <div class="pane pane-radio" data-pane="radio">
+      <div class="pane-title">
+        <span>Radio traffic</span>
+        <div class="pane-title-actions">
+          <button id="btnReplayAll" class="mini-btn" hidden>Replay all</button>
+          <button id="btnTts" class="mini-btn" title="Speak incoming traffic aloud">Voice <b>ON</b></button>
+        </div>
+      </div>
+      <ol id="log" class="log"></ol>
+      <div class="ptt-wrap" id="pttWrap">
+        <button id="pttBtn" class="ptt">
+          <span class="ptt-ring"></span>
+          <span class="ptt-label">Hold to transmit</span>
+        </button>
+        <div class="ptt-side">
+          <input id="textTx" class="text-tx" placeholder="…or type a transmission and press Enter" autocomplete="off">
+          <div class="ptt-hint" id="pttHint">Mic not enabled — typing works fine.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="pane pane-act" data-pane="act">
+      <div class="pane-title"><span id="actTitle">Actions</span></div>
+      <div id="actBody" class="act-body"></div>
+    </div>
+
+    <!-- Board -->
+    <div class="pane pane-board" data-pane="board">
+      <div class="pane-title">
+        <span>Site plan</span>
+        <span class="legend"><i class="lg lg-fc"></i>F/C <i class="lg lg-ps"></i>P/S <i class="lg lg-ws"></i>W/S <i class="lg lg-od"></i>O/D</span>
+      </div>
+      <div class="board-stage"><svg id="plan" viewBox="0 0 400 320" preserveAspectRatio="xMidYMid meet"></svg></div>
+      <div id="boardStatus" class="board-status"></div>
+    </div>
+
+  </main>
+</section>
+
+<!-- ───────────────────────── MODAL ───────────────────────── -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true">
+    <button id="modalX" class="modal-x" aria-label="Close">×</button>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toasts" class="toasts"></div>
+
+<!-- plain scripts, in order — no build step, works from file:// -->
+<script src="js/util.js?v=1"></script>
+<script src="js/scenarios.js?v=1"></script>
+<script src="scenarios/two-story-garage.js?v=1"></script>
+<script src="scenarios/single-story-attic.js?v=1"></script>
+<script src="scenarios/singlewide.js?v=1"></script>
+<script src="js/engine.js?v=1"></script>
+<script src="js/ai.js?v=1"></script>
+<script src="js/radio.js?v=1"></script>
+<script src="js/board.js?v=1"></script>
+<script src="js/firefx.js?v=1"></script>
+<script src="js/net.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
