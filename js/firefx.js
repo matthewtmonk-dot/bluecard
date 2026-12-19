@@ -1,15 +1,36 @@
-/* firefx.js — live smoke and flame painted over the still photograph.
-   The photo gives you a real building; this gives you conditions that
-   change while you stand there deciding. Intensity follows the engine,
-   so the scene genuinely gets worse if nobody puts water on it. */
+/* firefx.js — live fire conditions painted over the still photograph.
+
+   Design notes, because the obvious implementation looks wrong:
+
+   A working fire reads as SMOKE first. Flame is a small, bright, *attached*
+   thing at the opening; what fills the frame is a dirty column that actually
+   hides the building behind it. The first version of this file had that
+   backwards — small translucent puffs plus bright particles flying off into
+   the yard, which reads as glitter over a photo, not as a fire.
+
+   So:
+     - smoke is few, large, opaque, irregular, and it occludes;
+     - flame stays inside the opening and flickers rather than flying;
+     - embers are rare and dim, and only once it is genuinely ripping;
+     - the whole frame degrades — haze in the air, soot above the openings —
+       so the surroundings stop looking untouched while the house is lost.
+
+   Particles are pre-rendered sprites rather than per-frame gradients, so we
+   can afford big soft smoke on a phone. */
 (function (BC) {
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
 
+  /* Smoke greys: sooty at the seat, cooling to grey as it entrains air. */
+  var GREYS = [
+    [34, 31, 28], [68, 64, 60], [108, 105, 101], [148, 146, 143], [186, 185, 182]
+  ];
+
   var FX = {
     cv: null, ctx: null, raf: null,
     parts: [], zones: [], intensity: 0, last: 0, w: 0, h: 0,
-    reduced: false, running: false,
+    reduced: false, running: false, acc: 0, wind: 10,
+    smoke: null, built: false,
 
     init: function (canvas) {
       this.cv = canvas;
@@ -20,8 +41,44 @@
       var self = this;
       window.addEventListener('resize', function () { self.size(); });
       document.addEventListener('visibilitychange', function () {
-        if (document.hidden) self.stop(); else if (self.zones.length) self.start();
+        if (document.hidden) self.stop();
+        else if (self.zones.length) self.start();
       });
+    },
+
+    /* ── sprites ───────────────────────────────────────────────────────── */
+
+    /* A soft blob built from several offset lobes, so the silhouette is
+       irregular. One radial gradient alone looks like a ball of cotton. */
+    blob: function (size, r, g, b, peak) {
+      var c = document.createElement('canvas');
+      c.width = c.height = size;
+      var x = c.getContext('2d'), i;
+      for (i = 0; i < 6; i++) {
+        var cx = size / 2 + rnd(-1, 1) * size * 0.15;
+        var cy = size / 2 + rnd(-1, 1) * size * 0.15;
+        var rr = size * rnd(0.26, 0.44);
+        var gr = x.createRadialGradient(cx, cy, 0, cx, cy, rr);
+        gr.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',' + peak + ')');
+        gr.addColorStop(0.55, 'rgba(' + r + ',' + g + ',' + b + ',' + (peak * 0.45) + ')');
+        gr.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+        x.fillStyle = gr;
+        x.beginPath(); x.arc(cx, cy, rr, 0, 6.2832); x.fill();
+      }
+      return c;
+    },
+
+    build: function () {
+      if (this.built) return;
+      this.smoke = [];
+      for (var g = 0; g < GREYS.length; g++) {
+        var set = [];
+        for (var v = 0; v < 3; v++) {          /* 3 shapes per grey, for variety */
+          set.push(this.blob(128, GREYS[g][0], GREYS[g][1], GREYS[g][2], 0.34));
+        }
+        this.smoke.push(set);
+      }
+      this.built = true;
     },
 
     size: function () {
@@ -35,12 +92,19 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     },
 
-    /* zones are in normalised image coords: {x,y,r,kind} with 0..1 */
+    /* zones are in normalised image coords: {x,y,r,kind,drift} with 0..1 */
     set: function (zones, intensity) {
-      this.zones = zones || [];
+      this.zones = (zones || []).map(function (z) {
+        var c = {}; for (var k in z) if (z.hasOwnProperty(k)) c[k] = z[k];
+        c.stain = 0; c.flick = Math.random() * 6.28;
+        return c;
+      });
       this.intensity = BC.clamp(intensity || 0, 0, 5);
+      this.parts = [];
+      this.build();
       this.size();
-      if (!this.zones.length || this.intensity <= 0) { this.stop(); this.clear(); }
+      if (!this.zones.length) { this.stop(); this.clear(); }
+      else if (this.reduced) { this.stop(); this.drawStatic(); }
       else this.start();
     },
 
@@ -49,15 +113,15 @@
       var n = BC.clamp(intensity || 0, 0, 5);
       if (n === this.intensity) return;
       this.intensity = n;
-      if (!this.zones.length || n <= 0) {
-        if (!this.parts.length) { this.stop(); this.clear(); }
-      } else this.start();
+      if (!this.zones.length) { this.stop(); this.clear(); return; }
+      if (this.reduced) { this.drawStatic(); return; }
+      this.start();            /* keep running while the column dissipates */
     },
 
     clear: function () { if (this.ctx) this.ctx.clearRect(0, 0, this.w, this.h); },
 
     start: function () {
-      if (this.running) return;
+      if (this.running || this.reduced) return;
       this.running = true;
       this.last = performance.now();
       var self = this;
@@ -67,6 +131,10 @@
         self.last = t;
         self.step(dt);
         self.draw();
+        /* nothing left to show and nothing feeding it — idle out */
+        if (!self.parts.length && self.intensity <= 0 && !self.anyStain()) {
+          self.stop(); self.clear(); return;
+        }
         self.raf = requestAnimationFrame(loop);
       };
       this.raf = requestAnimationFrame(loop);
@@ -78,40 +146,54 @@
       this.raf = null;
     },
 
+    anyStain: function () {
+      return this.zones.some(function (z) { return z.stain > 0.01; });
+    },
+
+    /* ── simulation ────────────────────────────────────────────────────── */
+
     spawn: function () {
       var self = this, I = this.intensity;
-      if (I <= 0) return;                   // knocked down — let it die out
+      if (I <= 0) return;
       this.zones.forEach(function (z) {
         var px = z.x * self.w, py = z.y * self.h, pr = (z.r || 0.08) * self.w;
+        var fire = z.kind !== 'smoke';
 
-        if (z.kind !== 'smoke' && I >= 2.5) {
-          /* flame tongues */
-          for (var i = 0; i < (I >= 4 ? 2 : 1); i++) {
-            self.parts.push({
-              t: 'f', x: px + rnd(-pr, pr) * 0.6, y: py + rnd(-pr, pr) * 0.35,
-              vx: rnd(-6, 6), vy: rnd(-70, -36) * (0.6 + I * 0.12),
-              r: rnd(8, 20) * (0.7 + I * 0.1), life: 0, max: rnd(0.35, 0.75)
-            });
-          }
-          /* embers */
-          if (I >= 3.5 && Math.random() < 0.5) {
-            self.parts.push({
-              t: 'e', x: px + rnd(-pr, pr), y: py + rnd(-pr * 0.4, pr * 0.4),
-              vx: rnd(-22, 22), vy: rnd(-130, -70), r: rnd(0.8, 2.1),
-              life: 0, max: rnd(0.8, 1.9)
-            });
-          }
+        /* Smoke. Fewer and far larger than you would guess — a column is a
+           handful of big masses, not a cloud of specks. */
+        var n = I >= 4 ? 2 : 1;
+        for (var k = 0; k < n; k++) {
+          self.parts.push({
+            t: 's',
+            x: px + rnd(-pr, pr) * 0.7,
+            y: py + rnd(-pr, pr) * 0.4,
+            vx: rnd(-6, 6) + (z.drift || 0) * 0.5,
+            vy: rnd(-34, -16) * (0.5 + I * 0.16),
+            r: rnd(0.55, 1.15) * pr * (1.1 + I * 0.22),
+            grow: rnd(0.22, 0.46) * pr,
+            rot: Math.random() * 6.28,
+            spin: rnd(-0.5, 0.5),
+            shape: (Math.random() * 3) | 0,
+            g0: BC.clamp(Math.round(4 - I * 0.72), 0, 4),
+            life: 0, max: rnd(3.4, 6.2)
+          });
         }
 
-        /* smoke — always, heavier and darker as it gets worse */
-        var n = I >= 4 ? 3 : I >= 3 ? 2 : 1;
-        for (var k = 0; k < n; k++) {
-          var dark = BC.clamp(0.18 + I * 0.16, 0.15, 0.86);
+        if (!fire || I < 2.5) return;
+
+        /* No flame particles. The photograph already has real fire in it, and
+           drawing our own on top produced translucent yellow blobs sitting in
+           front of the building. What the still cannot do is move, so we add
+           light and smoke over it and leave the flame to the photo. */
+
+        /* Embers: rare, small, dim. These were the "sparkles" — keep them as
+           an occasional accent only once it is really going. */
+        if (I >= 4.2 && Math.random() < 0.18) {
           self.parts.push({
-            t: 's', x: px + rnd(-pr, pr) * 0.9, y: py + rnd(-pr, pr) * 0.5,
-            vx: rnd(-10, 16) + (z.drift || 0), vy: rnd(-46, -20) * (0.55 + I * 0.14),
-            r: rnd(16, 40) * (0.8 + I * 0.14), grow: rnd(16, 34),
-            life: 0, max: rnd(2.1, 4.4), dark: dark
+            t: 'e',
+            x: px + rnd(-pr, pr) * 0.8, y: py + rnd(-pr * 0.3, pr * 0.3),
+            vx: rnd(-16, 16) + self.wind * 0.6, vy: rnd(-96, -52),
+            r: rnd(0.6, 1.5), life: 0, max: rnd(0.7, 1.6)
           });
         }
       });
@@ -119,8 +201,19 @@
 
     step: function (dt) {
       if (this.reduced) { this.parts = []; return; }
-      this.acc = (this.acc || 0) + dt;
-      var every = 0.085;
+      var I = this.intensity;
+
+      /* soot above the opening builds while it burns, and stays */
+      for (var z = 0; z < this.zones.length; z++) {
+        var zn = this.zones[z];
+        zn.flick += dt * 7;
+        if (zn.kind !== 'smoke' && I >= 2.5) {
+          zn.stain = Math.min(1, zn.stain + dt * 0.035 * (I - 1.5));
+        }
+      }
+
+      this.acc += dt;
+      var every = 0.10;
       while (this.acc >= every) { this.acc -= every; this.spawn(); }
 
       var keep = [];
@@ -130,62 +223,152 @@
         if (p.life >= p.max) continue;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
+
         if (p.t === 's') {
           p.r += p.grow * dt;
-          p.vx += Math.sin((p.life + p.x) * 1.4) * 5 * dt;
-          p.vy *= 0.994;
-        } else if (p.t === 'f') {
-          p.vy *= 0.95; p.r *= 0.985;
+          p.rot += p.spin * dt;
+          /* turbulence, then the column slows and spreads as it cools */
+          p.vx += Math.sin(p.life * 1.1 + p.y * 0.012) * 14 * dt + this.wind * 0.22 * dt;
+          p.vy *= 0.991;
+          /* Smoke rises. It must never sag into the lawn, so the vertical
+             speed is clamped to "still going up, just more slowly". */
+          if (p.vy > -5) p.vy = -5;
         } else {
-          p.vy += 22 * dt; p.vx *= 0.99;
+          p.vy += 34 * dt; p.vx *= 0.985;
         }
         keep.push(p);
       }
-      /* hard cap so a phone stays smooth */
-      this.parts = keep.length > 220 ? keep.slice(keep.length - 220) : keep;
+      this.parts = keep.length > 150 ? keep.slice(keep.length - 150) : keep;
     },
 
+    /* ── drawing ───────────────────────────────────────────────────────── */
+
     draw: function () {
-      var c = this.ctx;
+      var c = this.ctx, i;
       if (!c) return;
       c.clearRect(0, 0, this.w, this.h);
-      if (this.reduced) return;
+      var I = this.intensity;
 
-      /* smoke first, normal blending */
+      this.drawStain(c);
+
+      /* Warm light spilling out of each opening onto the surrounding wall.
+         This is most of what sells "the fire is inside that hole". */
+      if (I >= 2.5) {
+        c.globalCompositeOperation = 'lighter';
+        for (i = 0; i < this.zones.length; i++) {
+          var z = this.zones[i];
+          if (z.kind === 'smoke') continue;
+          var zr = (z.r || 0.08) * this.w;
+          var fl = 0.82 + Math.sin(z.flick) * 0.1 + Math.sin(z.flick * 2.3) * 0.06;
+          var a = BC.clamp((I - 2.2) * 0.065, 0, 0.17) * fl;
+          var g = c.createRadialGradient(z.x * this.w, z.y * this.h, 0,
+                                         z.x * this.w, z.y * this.h, zr * 2.0);
+          g.addColorStop(0, 'rgba(255,146,52,' + a.toFixed(3) + ')');
+          g.addColorStop(0.5, 'rgba(226,96,24,' + (a * 0.3).toFixed(3) + ')');
+          g.addColorStop(1, 'rgba(190,60,12,0)');
+          c.fillStyle = g;
+          c.beginPath();
+          c.arc(z.x * this.w, z.y * this.h, zr * 2.0, 0, 6.2832);
+          c.fill();
+        }
+        c.globalCompositeOperation = 'source-over';
+      }
+
+      c.globalCompositeOperation = 'lighter';
+      for (i = 0; i < this.parts.length; i++) {
+        var em = this.parts[i];
+        if (em.t !== 'e') continue;
+        c.globalAlpha = (1 - em.life / em.max) * 0.5;
+        c.fillStyle = 'rgba(255,176,88,1)';
+        c.beginPath(); c.arc(em.x, em.y, em.r, 0, 6.2832); c.fill();
+      }
+      c.globalAlpha = 1;
       c.globalCompositeOperation = 'source-over';
-      for (var i = 0; i < this.parts.length; i++) {
+
+      /* Smoke last and on top, so it genuinely occludes the building. */
+      for (i = 0; i < this.parts.length; i++) {
         var p = this.parts[i];
         if (p.t !== 's') continue;
         var f = p.life / p.max;
-        var a = Math.sin(Math.PI * Math.min(1, f * 1.15)) * 0.42;
-        if (a <= 0.004) continue;
-        var g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-        var v = Math.round(255 * (1 - p.dark));
-        g.addColorStop(0, 'rgba(' + v + ',' + v + ',' + (v + 6) + ',' + a.toFixed(3) + ')');
-        g.addColorStop(1, 'rgba(' + v + ',' + v + ',' + (v + 6) + ',0)');
-        c.fillStyle = g;
-        c.beginPath(); c.arc(p.x, p.y, p.r, 0, 6.2832); c.fill();
+        var a = Math.sin(Math.PI * Math.min(1, f * 1.08));
+        if (a <= 0.01) continue;
+        var gi = BC.clamp(Math.round(p.g0 + f * 2.2), 0, GREYS.length - 1);
+        var spr = this.smoke[gi][p.shape];
+        c.save();
+        c.globalAlpha = a * 0.78;
+        c.translate(p.x, p.y - p.r * 0.22);
+        c.rotate(p.rot);
+        c.drawImage(spr, -p.r, -p.r, p.r * 2, p.r * 2);
+        c.restore();
       }
+      c.globalAlpha = 1;
 
-      /* flame and embers add light */
-      c.globalCompositeOperation = 'lighter';
-      for (var j = 0; j < this.parts.length; j++) {
-        var q = this.parts[j];
-        if (q.t === 's') continue;
-        var ff = q.life / q.max, aa = (1 - ff);
-        if (q.t === 'f') {
-          var gg = c.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r);
-          gg.addColorStop(0, 'rgba(255,236,160,' + (aa * 0.75).toFixed(3) + ')');
-          gg.addColorStop(0.45, 'rgba(255,146,46,' + (aa * 0.5).toFixed(3) + ')');
-          gg.addColorStop(1, 'rgba(226,60,20,0)');
-          c.fillStyle = gg;
-          c.beginPath(); c.arc(q.x, q.y, q.r, 0, 6.2832); c.fill();
-        } else {
-          c.fillStyle = 'rgba(255,190,96,' + (aa * 0.9).toFixed(3) + ')';
-          c.beginPath(); c.arc(q.x, q.y, q.r, 0, 6.2832); c.fill();
-        }
+      /* Air quality across the whole frame, so the yard and the sky stop
+         looking like a nice day while the house is being lost. */
+      var haze = BC.clamp((I - 1.2) * 0.034, 0, 0.15);
+      if (haze > 0.002) {
+        c.fillStyle = 'rgba(146,142,136,' + haze.toFixed(3) + ')';
+        c.fillRect(0, 0, this.w, this.h);
       }
-      c.globalCompositeOperation = 'source-over';
+    },
+
+    /* Soot fanning up and out above each opening. Multiply, so it darkens
+       the siding rather than laying grey paint over it. */
+    drawStain: function (c) {
+      var any = false, i;
+      for (i = 0; i < this.zones.length; i++) if (this.zones[i].stain > 0.01) { any = true; break; }
+      if (!any) return;
+      c.save();
+      c.globalCompositeOperation = 'multiply';
+      for (var j = 0; j < this.zones.length; j++) {
+        var z = this.zones[j];
+        if (z.stain <= 0.01) continue;
+        var zr = (z.r || 0.08) * this.w;
+        var x = z.x * this.w, y = z.y * this.h;
+        var top = y - zr * 3.4;
+        var g = c.createLinearGradient(x, y, x, top);
+        var a = z.stain * 0.5;
+        g.addColorStop(0, 'rgba(58,52,46,' + a.toFixed(3) + ')');
+        g.addColorStop(0.45, 'rgba(74,68,62,' + (a * 0.55).toFixed(3) + ')');
+        g.addColorStop(1, 'rgba(90,84,78,0)');
+        c.fillStyle = g;
+        c.beginPath();                       /* a plume shape, wider at the top */
+        c.moveTo(x - zr * 0.85, y);
+        c.lineTo(x + zr * 0.85, y);
+        c.lineTo(x + zr * 1.7, top);
+        c.lineTo(x - zr * 1.5, top);
+        c.closePath();
+        c.fill();
+      }
+      c.restore();
+    },
+
+    /* reduced-motion: no animation, but still show the conditions */
+    drawStatic: function () {
+      this.build();
+      this.size();
+      var c = this.ctx, I = this.intensity, i;
+      if (!c) return;
+      c.clearRect(0, 0, this.w, this.h);
+      if (I <= 0) return;
+      for (i = 0; i < this.zones.length; i++) {
+        this.zones[i].stain = BC.clamp((I - 2) * 0.3, 0, 0.8);
+      }
+      this.drawStain(c);
+      for (var j = 0; j < this.zones.length; j++) {
+        var zz = this.zones[j], r2 = (zz.r || 0.08) * this.w;
+        var gi = BC.clamp(Math.round(4 - I * 0.72), 0, 4);
+        c.globalAlpha = BC.clamp(0.25 + I * 0.1, 0, 0.8);
+        c.drawImage(this.smoke[gi][0],
+                    zz.x * this.w - r2 * 1.6, zz.y * this.h - r2 * 2.6,
+                    r2 * 3.2, r2 * 3.6);
+      }
+      c.globalAlpha = 1;
+      var haze = BC.clamp((I - 1.2) * 0.034, 0, 0.15);
+      if (haze > 0.002) {
+        c.fillStyle = 'rgba(146,142,136,' + haze.toFixed(3) + ')';
+        c.fillRect(0, 0, this.w, this.h);
+      }
     },
 
     /* if a view has no hand-placed zones, put them where the problem is */

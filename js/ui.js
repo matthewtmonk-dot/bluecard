@@ -110,11 +110,16 @@
     var shown = (this.side === 'A' || this.side === 'D') ? lvl : Math.min(2, lvl);
     if (!v.img) { BC.FX.setIntensity(0); return; }
     BC.FX.setIntensity(shown);
+    /* The photograph is one frozen frame, so let the frame itself carry some
+       of the change: washed out and cool once it is knocked down, and hazy
+       and low-contrast when the whole place is charged with smoke. */
     var img = $('#sceneImg');
-    img.style.filter = lvl === 0 ? 'saturate(.72) brightness(.78) contrast(.95)'
-                     : lvl <= 2  ? 'saturate(.9) brightness(.9)'
-                     : '';
-    img.style.transition = 'filter 1.2s';
+    img.style.filter =
+        lvl === 0 ? 'saturate(.72) brightness(.78) contrast(.95)'
+      : lvl <= 2  ? 'saturate(.92) brightness(.93)'
+      : lvl >= 4  ? 'saturate(.80) brightness(.88) contrast(.92)'
+      :             'saturate(.90) brightness(.95) contrast(.97)';
+    img.style.transition = 'filter 1.6s';
   };
 
   UI.unitOnSide = function (side) {
