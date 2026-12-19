@@ -29,6 +29,7 @@ BC.scenario({
   views: {
     A: { name: 'Alpha', label: 'Alpha / front',
          img: 'img/single-story-alpha.jpg', imgSm: 'img/single-story-alpha-sm.jpg',
+         stages: 'img/single-story-alpha',
          desc: 'Small one-story single-family, stucco over frame, asphalt shingle, attached ' +
                'two-car garage on the Delta end. Working fire in the garage with fire through ' +
                'the roof directly over it. Light smoke pushing from the eaves the full length ' +

@@ -200,6 +200,18 @@
     return worst;
   };
 
+  /* worstComp deliberately skips a compartment that is already lost, because
+     a CAN report should describe what is still burning. For the picture we
+     want the opposite: a building that has gone is the worst it ever looked,
+     and the scene must not quietly reset to "fire out" at that moment. */
+  Engine.prototype.sceneLevel = function () {
+    var self = this, n = 0;
+    Object.keys(this.fire.comps).forEach(function (id) {
+      n = Math.max(n, self.fire.comps[id].level || 0);
+    });
+    return n;
+  };
+
   Engine.prototype.stepFire = function () {
     var self = this, scn = this.scn, sup = this.suppressedComps();
 

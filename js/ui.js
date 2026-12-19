@@ -60,16 +60,13 @@
 
     $('#sceneMeta').textContent = scn.address + ' · ' + v.label;
 
-    var img = $('#sceneImg'), note = $('#sceneNote'), blocked = $('#sceneBlocked');
+    var note = $('#sceneNote'), blocked = $('#sceneBlocked');
 
     if (v.img) {
-      img.style.display = '';
-      var want = window.innerWidth < 860 && v.imgSm ? v.imgSm : v.img;
-      if (img.getAttribute('src') !== want) img.src = want;
-      img.alt = v.label + ' — ' + scn.title;
+      this.showPhoto(this.photoFor(v, this.shownLevel()),
+                     v.label + ' — ' + scn.title);
     } else {
-      img.style.display = 'none';
-      img.removeAttribute('src');
+      this.hidePhoto();
     }
 
     /* no photo for this side yet → draw the description as the view */
@@ -93,7 +90,7 @@
 
     /* fire effects, keyed to how bad it actually is */
     var zones = v.fx || BC.FX.defaultZones(scn, this.side);
-    var lvl = worst ? worst.level : 0;
+    var lvl = e.sceneLevel();
     if (!v.img) BC.FX.set([], 0);
     else BC.FX.set(zones, this.side === 'A' || this.side === 'D' ? lvl : Math.min(2, lvl));
 
@@ -105,21 +102,79 @@
   UI.updateConditions = function () {
     var e = this.eng, v = e.scn.views[this.side];
     if (!v) return;
-    var worst = e.worstComp();
-    var lvl = worst ? worst.level : 0;
+    var lvl = e.sceneLevel();
     var shown = (this.side === 'A' || this.side === 'D') ? lvl : Math.min(2, lvl);
     if (!v.img) { BC.FX.setIntensity(0); return; }
     BC.FX.setIntensity(shown);
-    /* The photograph is one frozen frame, so let the frame itself carry some
-       of the change: washed out and cool once it is knocked down, and hazy
-       and low-contrast when the whole place is charged with smoke. */
-    var img = $('#sceneImg');
-    img.style.filter =
-        lvl === 0 ? 'saturate(.72) brightness(.78) contrast(.95)'
-      : lvl <= 2  ? 'saturate(.92) brightness(.93)'
-      : lvl >= 4  ? 'saturate(.80) brightness(.88) contrast(.92)'
-      :             'saturate(.90) brightness(.95) contrast(.97)';
-    img.style.transition = 'filter 1.6s';
+    /* With a stage ladder the picture already carries the smoke, soot and
+       grade for this level, so the canvas only has to supply movement. */
+    BC.FX.damp = v.stages ? 0.5 : 1;
+    this.showPhoto(this.photoFor(v, shown), null);
+  };
+
+
+  /* ── the condition ladder ────────────────────────────────────────────────
+     Five derived stills per scenario, from knocked down to lost. The engine
+     has six fire levels, so two of them share the "smoke showing" picture:
+     light smoke and smoke under pressure look the same from the street, and
+     the difference between them is what the officer is told, not what is
+     visible. */
+  var STAGE_FOR = [0, 1, 1, 2, 3, 4];
+
+  UI.shownLevel = function () {
+    var lvl = this.eng.sceneLevel();
+    return (this.side === 'A' || this.side === 'D') ? lvl : Math.min(2, lvl);
+  };
+
+  UI.photoFor = function (v, lvl) {
+    var sm = window.innerWidth < 860;
+    if (v.stages) {
+      return v.stages + '-s' + STAGE_FOR[BC.clamp(lvl, 0, 5)] +
+             (sm ? '-sm' : '') + '.jpg';
+    }
+    return (sm && v.imgSm) ? v.imgSm : v.img;
+  };
+
+  /* Decode first, then swap, so conditions never flash white mid-exercise. */
+  UI.showPhoto = function (src, alt) {
+    var a = $('#sceneImg'), b = $('#sceneImgB');
+    a.style.display = b.style.display = '';
+    if (alt) a.alt = alt;
+    if (!src || src === this.photoSrc) return;
+    this.photoSrc = src;
+    var self = this;
+    var back = this.photoB ? a : b, front = this.photoB ? b : a;
+    var pre = new Image();
+    var put = function () {
+      if (self.photoSrc !== src) return;      /* a newer stage won the race */
+      back.src = src;
+      back.style.opacity = '1';
+      front.style.opacity = '0';
+      self.photoB = !self.photoB;
+      self.preloadNear(src);
+    };
+    pre.onload = put;
+    pre.onerror = put;
+    pre.src = src;
+  };
+
+  UI.hidePhoto = function () {
+    $('#sceneImg').style.display = 'none';
+    $('#sceneImgB').style.display = 'none';
+    this.photoSrc = null;
+  };
+
+  /* Fetch the stage either side of this one while nothing is happening, so
+     the picture is already there when the fire moves. */
+  UI.preloadNear = function (src) {
+    var m = /-s(\d)(-sm)?\.jpg$/.exec(src || '');
+    if (!m) return;
+    var n = +m[1];
+    [n - 1, n + 1].forEach(function (k) {
+      if (k < 0 || k > 4) return;
+      var im = new Image();
+      im.src = src.replace(/-s\d(-sm)?\.jpg$/, '-s' + k + (m[2] || '') + '.jpg');
+    });
   };
 
   UI.unitOnSide = function (side) {

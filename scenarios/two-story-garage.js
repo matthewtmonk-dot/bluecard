@@ -44,6 +44,7 @@ BC.scenario({
     A: {
       name: 'Alpha', label: 'Alpha / front',
       img: 'img/two-story-alpha.jpg', imgSm: 'img/two-story-alpha-sm.jpg',
+         stages: 'img/two-story-alpha',
       desc: 'Two-story single-family, stucco over frame, asphalt shingle. Attached ' +
             'two-car garage on the Delta end is fully involved, fire venting out the ' +
             'garage opening and lapping up the Delta corner. Fire is into the eave and ' +

@@ -36,6 +36,7 @@ BC.scenario({
   views: {
     A: { name: 'Alpha', label: 'Alpha / front',
          img: 'img/singlewide-alpha.jpg', imgSm: 'img/singlewide-alpha-sm.jpg',
+         stages: 'img/singlewide-alpha',
          desc: 'Single-wide manufactured home, metal skirting, pier set. Working fire ' +
                'venting from a window about one third of the way down the Alpha side, ' +
                'with smoke pushing the length of the unit under the roof line. Entry ' +

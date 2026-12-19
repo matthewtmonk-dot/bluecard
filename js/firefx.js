@@ -30,6 +30,9 @@
     cv: null, ctx: null, raf: null,
     parts: [], zones: [], intensity: 0, last: 0, w: 0, h: 0,
     reduced: false, running: false, acc: 0, wind: 10,
+    /* 1 = the canvas is the only source of smoke. Lower it when the photo
+       already has smoke, soot and haze baked into it. */
+    damp: 1,
     smoke: null, built: false,
 
     init: function (canvas) {
@@ -295,7 +298,9 @@
         var gi = BC.clamp(Math.round(p.g0 + f * 2.2), 0, GREYS.length - 1);
         var spr = this.smoke[gi][p.shape];
         c.save();
-        c.globalAlpha = a * 0.78;
+        /* light smoke must actually look light — without this the only
+           difference between level 1 and level 4 is the still behind it */
+        c.globalAlpha = a * 0.78 * this.damp * BC.clamp(0.26 + I * 0.19, 0.2, 1);
         c.translate(p.x, p.y - p.r * 0.22);
         c.rotate(p.rot);
         c.drawImage(spr, -p.r, -p.r, p.r * 2, p.r * 2);
@@ -305,7 +310,7 @@
 
       /* Air quality across the whole frame, so the yard and the sky stop
          looking like a nice day while the house is being lost. */
-      var haze = BC.clamp((I - 1.2) * 0.034, 0, 0.15);
+      var haze = BC.clamp((I - 1.2) * 0.034, 0, 0.15) * this.damp;
       if (haze > 0.002) {
         c.fillStyle = 'rgba(146,142,136,' + haze.toFixed(3) + ')';
         c.fillRect(0, 0, this.w, this.h);
@@ -327,7 +332,7 @@
         var x = z.x * this.w, y = z.y * this.h;
         var top = y - zr * 3.4;
         var g = c.createLinearGradient(x, y, x, top);
-        var a = z.stain * 0.5;
+        var a = z.stain * 0.5 * this.damp;
         g.addColorStop(0, 'rgba(58,52,46,' + a.toFixed(3) + ')');
         g.addColorStop(0.45, 'rgba(74,68,62,' + (a * 0.55).toFixed(3) + ')');
         g.addColorStop(1, 'rgba(90,84,78,0)');

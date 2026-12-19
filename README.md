@@ -60,6 +60,44 @@ copy over the old one. There is nothing to rebuild.
 
 ---
 
+## The pictures change with the fire
+
+Each scenario's Alpha view has a ladder of five stills, and the app cross-fades
+between them as conditions change:
+
+| Stage | Shown when | What you see |
+|---|---|---|
+| `s0` | fire is out | no flame, charred opening, wet, smoke lifting |
+| `s1` | light smoke / smoke under pressure | dark opening, smoke pushing, **no flame** |
+| `s2` | working fire | flame showing at the opening |
+| `s3` | fully involved | full fire, heavy column |
+| `s4` | lost | dark, hazy, grim |
+
+Live smoke is drawn over the top on a canvas, so it moves. The still carries the
+soot and the air quality; the canvas carries the motion.
+
+### Regenerating them
+
+The five stages are derived from the one photograph by
+[`tools/make-stages.py`](tools/make-stages.py) — it finds the flame by colour,
+builds a flame-removed version, and composites the ladder from that. Needs
+`pillow` and `numpy`:
+
+```
+python tools/make-stages.py
+```
+
+Swap in a different photo for a scenario and re-run it. If you add a scenario,
+add an entry to `SCENARIOS` at the top of that file giving the fire locations in
+normalised coordinates — the same numbers as the view's `fx` list.
+
+**If you would rather use real photographs for each stage**, you can: drop five
+images named `<base>-s0.jpg` … `<base>-s4.jpg` (plus `-sm` versions at about
+780px wide) into `img/`, and the app will use them instead. Nothing else to
+change.
+
+---
+
 ## How a session runs
 
 - The proctor clicks **Run a session**, picks a scenario, and shows the QR code.

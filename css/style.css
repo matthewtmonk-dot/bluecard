@@ -141,7 +141,11 @@ input,select{font:inherit}
 .side-tab small{display:block;font-size:9.5px;font-weight:600;opacity:.8;letter-spacing:.3px}
 .scene-meta{font-size:11.5px;color:var(--ink3);font-family:var(--mono)}
 .scene-stage{position:relative;flex:1;min-height:0;background:#05080f;display:grid;place-items:center;overflow:hidden}
-#sceneImg{width:100%;height:100%;object-fit:cover;display:block}
+#sceneImg,#sceneImgB{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;
+  transition:opacity .9s ease;        /* conditions change, they do not cut */
+}
+#sceneImgB{opacity:0}
 #fireFx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .scene-note{
   position:absolute;left:10px;right:10px;bottom:10px;background:rgba(6,10,20,.84);
