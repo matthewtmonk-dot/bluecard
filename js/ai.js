@@ -98,22 +98,40 @@
     /* a crew that finds somebody says so — this is the moment the
        exercise is really about */
     BC.bus.on('victimFound', function (d) {
-      var searcher = self.firstSearcher();
+      var searcher = d.unit || self.firstSearcher();
       if (!searcher || !self.runs(searcher.id)) return;
       self.later(2, function () { eng.reportVictim(searcher.id, d.victim.id, false); });
     });
 
     BC.bus.on('victimOut', function (v) {
-      var searcher = self.firstSearcher();
+      var searcher = eng.units[v.removedBy] || self.firstSearcher();
       if (!searcher || !self.runs(searcher.id)) return;
+      var area = eng.search.areas[v.area];
       self.later(2, function () {
         var ems = Object.keys(eng.units).map(function (k) { return eng.units[k]; }).filter(function (x) {
           return x.role === 'EMS' && x.status !== 'responding';
         })[0];
         eng.say(searcher.label, searcher.label + ' to Command, we are out the ' +
           'Alpha side with ' + v.label.toLowerCase().replace(/ \(.*\)$/, '') + ', transferring to ' +
-          (ems ? ems.label : 'EMS') + '.', 'unit',
+          (ems ? ems.label : 'EMS') + '. ' +
+          (area && !area.done ? 'The primary search of ' + area.label + ' is not complete. ' : '') +
+          searcher.label + ' is available.', 'unit',
           { photo: 'img/lib/shared-removal.jpg' });
+      });
+    });
+
+    BC.bus.on('searchAreaDone', function (d) {
+      if (!live()) return;
+      var u = d.units.filter(function (x) { return self.runs(x.id); })[0];
+      if (!u) return;
+      var A = eng.search.areas, ids = Object.keys(A);
+      var all = ids.every(function (k) { return A[k].done; });
+      self.later(2, function () {
+        eng.say(u.label, u.label + ' to Command, ' +
+          (d.already ? d.area.label + ' has already been searched. '
+                     : 'primary search of ' + d.area.label + ' is complete. ') +
+          (all ? 'We have an all clear on the structure. ' : 'All clear on ' + d.area.label + '. ') +
+          u.label + ' is available.', 'unit');
       });
     });
 
@@ -207,6 +225,7 @@
       if (!self.runs(u.id) || !u.assignment) return;
       self.later(1, function () {
         var a = u.assignment, line;
+        if (!a) return;          // already released, e.g. sent to a floor that was clear
         if (a.task === 'quick hit') line = u.label + ' to Command, we are hitting it from the outside.';
         else if (a.objective === 'RH') line = u.label + ' to Command, rehab is set up on ' + a.location + '.';
         else if (a.objective === 'PC') line = u.label + ' to Command, we are set up for patient care on ' + a.location + '.';

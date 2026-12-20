@@ -174,14 +174,20 @@ BC.scenario({
 
   /* ── Victims ─────────────────────────────────────────────────────
      exposureSec: how long they survive once their compartment is burning. */
+  /* each floor is searched on its own; a crew that finds someone comes out with them */
+  searchAreas: [
+    { id: 'floor2', label: 'the second floor', sec: 150 },
+    { id: 'floor1', label: 'the first floor',  sec: 150 }
+  ],
+
   victims: [
     { id: 'v1', label: 'Adult occupant', compartment: 'floor2',
-      where: 'the second floor', side: 'B',
+      where: 'the second floor', side: 'B', area: 'floor2',
       known: true,          // dispatch told you — belongs in the IRR as priority traffic
       exposureSec: 420, findSec: 70,
       note: 'Reported by the caller. Second floor, Bravo side bedroom.' },
     { id: 'v2', label: 'Second occupant (unreported)', compartment: 'interior',
-      where: 'the first floor', side: 'C',
+      where: 'the first floor', side: 'C', area: 'floor1',
       known: false,         // nobody knows until a crew finds them
       exposureSec: 600, findSec: 95,
       note: 'Not reported by dispatch. Found only if somebody searches the first floor.' }

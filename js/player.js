@@ -266,12 +266,13 @@
     if (u.status === 'recycle') shot = '<img class="pv-shot" alt="" src="img/lib/shared-scba.jpg">';
     if (u.status === 'rehab') shot = '<img class="pv-shot" alt="" src="img/lib/shared-rehab.jpg">';
     e.forecast().forEach(function (f) {
-      var mine = (f.id === 'allclear' && a && a.objective === 'P/S') || (f.id === 'quickhit' && f.unit === u.id) ||
+      var mine = (f.id === 'search' && a && a.objective === 'P/S' && a.area === f.area) ||
+                 (f.id === 'quickhit' && f.unit === u.id) ||
                  ((f.id === 'water' || f.id === 'knockdown' || f.id === 'control') && a && a.objective === 'F/C');
       if (!boss && !mine) return;
       if (f.sec == null && !boss) return;
       lines.push('<b>' + esc(f.text) + '</b> — ' + (f.sec == null ? esc(f.why)
-        : clockish(f.sec) + (f.atLeast ? ', longer if they find someone' : '')));
+        : clockish(f.sec) + (f.atLeast ? ', if nobody is found' : '')));
     });
     if (!lines.length && !shot) return;
     card(body, 'pv-next', shot + (lines.length ? '<h4>Coming up</h4><p>' + lines.join('</p><p>') + '</p>' +
@@ -306,8 +307,16 @@
     }
     var c2 = card(body, '', '<h4>' + esc(who) + ' — ' + esc(pk.tactic.label.toLowerCase()) + ' — where?</h4>');
     var grid = BC.el('div', 'pv-grid');
-    locations(e).forEach(function (loc) {
-      btn(grid, 'ghost', loc.replace(/^the /, ''), function () {
+    var places = locations(e);
+    if (pk.tactic.obj === 'P/S') {
+      /* a search is given by floor, and the button says where that floor stands */
+      places = Object.keys(e.search.areas).map(function (k) { return e.search.areas[k].label; });
+    }
+    places.forEach(function (loc) {
+      var ar = pk.tactic.obj === 'P/S' && Object.keys(e.search.areas).map(function (k) {
+        return e.search.areas[k]; }).filter(function (z) { return z.label === loc; })[0];
+      var tag = !ar ? '' : ar.done ? ' — all clear' : ar.progress ? ' — not finished' : ' — not searched';
+      btn(grid, 'ghost', loc.replace(/^the /, '') + tag, function () {
         var t = pk.tactic;
         P.pick = null;
         if (pk.irr) P.irr.t = { task: t.task, obj: t.obj, label: t.label, location: loc };
@@ -412,6 +421,7 @@
       else if (s === 'rehab') what = 'in rehab, about ' + mins(x.backAt - e.clock) + ' min';
       else if (pend) what = 'order given — waiting for the repeat-back';
       else if (x.isChief) what = 'on scene' + (c.transferredTo === x.id ? ', has command' : '');
+      else if (x.carrying) { what = 'bringing a victim out'; cls = 'wait'; }
       else if (x.assignment) {
         what = x.assignment.task + ' — ' + x.assignment.location.replace(/^the /, '') +
           (s === 'moving' ? ' (getting in position)' : '') +

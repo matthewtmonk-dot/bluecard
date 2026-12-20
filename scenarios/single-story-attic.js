@@ -86,6 +86,8 @@ BC.scenario({
     { id: 'interior', label: 'Living space', level: 0, growSec: 90, spreadTo: [] }
   ],
 
+  searchAreas: [{ id: 'floor1', label: 'the first floor', sec: 200 }],
+
   victims: [
     { id: 'v1', label: 'Unreported occupant', compartment: 'interior',
       where: 'the first floor', side: 'C', known: false,

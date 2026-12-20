@@ -107,6 +107,19 @@
       };
     });
 
+    /* search areas and what is in each one */
+    this.search = { areas: {} };
+    var adefs = scn.searchAreas || [{ id: 'all', label: 'the interior', sec: 240 }];
+    adefs.forEach(function (d) {
+      self.search.areas[d.id] = { id: d.id, label: d.label, sec: d.sec, progress: 0,
+                                  done: false, doneAt: null, elements: [] };
+    });
+    scn.victims.forEach(function (v) {
+      var aid = (v.area && self.search.areas[v.area]) ? v.area : adefs[0].id;
+      self.victims[v.id].area = aid;
+      self.search.areas[aid].elements.push({ kind: 'victim', id: v.id, at: v.findSec });
+    });
+
     this.command = {
       assumed: false, name: null, by: null,
       strategy: null, resource: null,
@@ -569,9 +582,90 @@
     return n;
   };
 
+  /* ── search areas ────────────────────────────────────────────────
+     The building is split into areas (floors). Each area holds elements —
+     today a victim, later anything a crew has to deal with before it can
+     move on. A crew sent to an area works through it; when it reaches an
+     element it deals with that element first. A crew that finds a victim
+     brings that victim out and is then outside and available: the rest of
+     the area is still unsearched until somebody is sent to finish it. A crew
+     sent to an area whose element is already gone just carries on from where
+     the last crew stopped. */
+  Engine.prototype.searchAreaFor = function (loc, unitId) {
+    var self = this, A = this.search.areas, ids = Object.keys(A), l = (loc || '').toLowerCase();
+    var hit = ids.filter(function (id) {
+      return l.indexOf(A[id].label.replace(/^the /, '').toLowerCase()) >= 0;
+    })[0];
+    if (hit) return hit;
+    if (ids.length === 1) return ids[0];
+    var busy = {};
+    Object.keys(this.units).forEach(function (k) {
+      var x = self.units[k];
+      if (k !== unitId && x.status === 'working' && x.assignment && x.assignment.area) busy[x.assignment.area] = true;
+    });
+    return ids.filter(function (id) { return !A[id].done && !busy[id]; })[0] ||
+           ids.filter(function (id) { return !A[id].done; })[0] || ids[0];
+  };
+
+  Engine.prototype.carrierOf = function (v) {
+    var u = v.carrier && this.units[v.carrier];
+    return (u && u.carrying === v.id && u.status === 'working' && u.assignment &&
+            u.assignment.objective === 'P/S') ? u : null;
+  };
+
+  Engine.prototype.areaOpen = function (a) {
+    var self = this;
+    return a.elements.some(function (el) {
+      var v = self.victims[el.id];
+      return v && (v.status === 'inside' || v.status === 'located');
+    });
+  };
+
   Engine.prototype.stepVictims = function () {
-    var self = this, scn = this.scn, crews = this.searching();
-    this.searchProgress += crews;
+    var self = this, scn = this.scn, A = this.search.areas;
+    var defs = {}; scn.victims.forEach(function (d) { defs[d.id] = d; });
+    var crews = Object.keys(this.units).map(function (k) { return self.units[k]; }).filter(function (u) {
+      return u.status === 'working' && u.assignment && u.assignment.objective === 'P/S';
+    });
+
+    crews.forEach(function (u) {
+      if (u.status !== 'working') return;             // released earlier this second
+      if (u.carrying) {
+        var cv = self.victims[u.carrying];
+        if (cv && cv.status === 'located' && cv.carrier === u.id) return;   // hands full
+        u.carrying = null;
+      }
+      if (!u.assignment.area) u.assignment.area = self.searchAreaFor(u.assignment.location, u.id);
+      var a = A[u.assignment.area];
+      if (a.done) {                                   // sent to a floor that is already clear
+        BC.bus.emit('searchAreaDone', { area: a, units: [u], already: true });
+        self.release(u.id);
+        return;
+      }
+      a.progress++;
+      a.elements.forEach(function (el) {
+        if (u.carrying || el.kind !== 'victim') return;
+        var v = self.victims[el.id];
+        if (v.status === 'inside' && a.progress >= el.at) {
+          v.status = 'located'; v.foundBy = u.id; v.carrier = u.id; v.removeT = 0; u.carrying = v.id;
+          self.note(v.label + ' located on ' + defs[v.id].where + ' by ' + u.label + '.', 'warn');
+          BC.bus.emit('victimFound', { victim: v, def: defs[v.id], unit: u });
+        } else if (v.status === 'located' && !self.carrierOf(v)) {
+          /* found earlier and left: whoever is sent here next deals with it */
+          v.carrier = u.id; v.reported = false; v.foundBy = u.id; u.carrying = v.id;
+          BC.bus.emit('victimFound', { victim: v, def: defs[v.id], unit: u });
+        }
+      });
+      if (!u.carrying && a.progress >= a.sec && !self.areaOpen(a)) {
+        a.done = true; a.doneAt = self.clock;
+        var here = crews.filter(function (x) {
+          return x.status === 'working' && x.assignment && x.assignment.area === a.id && !x.carrying;
+        });
+        self.note('Primary search of ' + a.label + ' is complete.', 'good');
+        BC.bus.emit('searchAreaDone', { area: a, units: here, already: false });
+        here.forEach(function (x) { self.release(x.id); });
+      }
+    });
 
     scn.victims.forEach(function (def) {
       var v = self.victims[def.id];
@@ -581,30 +675,20 @@
       var heat = comp ? comp.level : 0;
       if (heat > 0) v.exposure += (heat >= 3 ? 2 : 1);
 
-      if (v.status === 'inside' && crews > 0) {
-        v.find += crews;
-        if (v.find >= def.findSec) {
-          v.status = 'located';
-          Object.keys(self.units).forEach(function (uid) {
-            var su = self.units[uid];
-            if (!v.foundBy && su.status === 'working' && su.assignment &&
-                su.assignment.objective === 'P/S') v.foundBy = uid;
-          });
-          self.note(v.label + ' located on ' + def.where + '.', 'warn');
-          BC.bus.emit('victimFound', { victim: v, def: def });
-        }
-      }
       if (v.status === 'located') {
-        v.removeT++;
-        if (v.removeT >= 35) {
-          v.status = 'removed';
-          self.note(v.label + ' removed from the structure.', 'good');
+        var cu = self.carrierOf(v);
+        if (cu) v.removeT++;
+        if (cu && v.removeT >= 35) {
+          v.status = 'removed'; v.removedBy = cu.id; cu.carrying = null;
+          self.note(v.label + ' removed from the structure by ' + cu.label + '.', 'good');
           BC.bus.emit('victimOut', v);
           self.emsTakesPatient(v);
+          self.release(cu.id);          // outside with a patient: the search is somebody else's now
         }
       }
       if (v.exposure >= def.exposureSec && v.status !== 'removed') {
         v.status = 'deceased';
+        if (v.carrier && self.units[v.carrier]) self.units[v.carrier].carrying = null;
         self.note(v.label + ' — no longer viable. This one is on the clock, not on luck.', 'bad');
         self.say('SIM', 'Simulation note: ' + v.label.toLowerCase() + ' on ' + def.where +
                  ' did not survive.', 'system');
@@ -676,11 +760,22 @@
                  why: k0 == null ? 'no line is finishing it off' : '' });
     }
     if (!bm.allclear.reachedAt) {
-      var working = ps.filter(function (u) { return u.status === 'working'; }).length;
-      if (ps.length) out.push({ id: 'allclear', text: 'Primary all clear',
-        sec: Math.max(0, Math.ceil((241 - this.searchProgress) / Math.max(1, working || ps.length)) +
-             (working ? 0 : Math.min.apply(null, ps.map(travel)))), atLeast: true });
-      else out.push({ id: 'allclear', text: 'Primary all clear', sec: null, why: 'nobody is searching yet' });
+      var SA = this.search.areas, aids = Object.keys(SA);
+      if (!ps.length && aids.every(function (k) { return !SA[k].progress; }))
+        out.push({ id: 'allclear', text: 'Primary all clear', sec: null, why: 'nobody is searching yet' });
+      else aids.forEach(function (k) {
+        var ar = SA[k]; if (ar.done) return;
+        var on = ps.filter(function (u) {
+          return (u.assignment.area || self.searchAreaFor(u.assignment.location, u.id)) === k;
+        });
+        var free = on.filter(function (u) { return !u.carrying; });
+        var name = 'Search of ' + ar.label + (aids.length > 1 ? '' : ' (all clear)');
+        if (free.length) out.push({ id: 'search', area: k, text: name, atLeast: self.areaOpen(ar),
+          sec: Math.max(0, Math.ceil((ar.sec - ar.progress) / free.length) + Math.min.apply(null, free.map(travel))) });
+        else out.push({ id: 'search', area: k, text: name, sec: null,
+          why: on.length ? 'the crew is bringing a victim out; it needs another crew to finish'
+             : ar.progress ? 'not finished, and nobody is on it' : 'nobody is searching it' });
+      });
     }
     units.forEach(function (u) {
       if (u.assignment && u.assignment.task === 'quick hit' && (u.status === 'working' || u.status === 'moving'))
@@ -715,7 +810,8 @@
     }
 
     var vs = Object.keys(this.victims).map(function (k) { return self.victims[k]; });
-    var searchedEnough = this.searchProgress > 240;
+    var SA = this.search.areas;
+    var searchedEnough = Object.keys(SA).every(function (k) { return SA[k].done; });
     var noneLeft = vs.every(function (v) { return v.status === 'removed' || v.status === 'deceased'; });
     if (searchedEnough && noneLeft)
       reach('allclear', 'Primary search is complete. Command should announce a primary all clear.');
@@ -896,6 +992,7 @@
     u.idleSince = null;
     u.workingSince = null;
     u.qh = 0; u.qhDoneAt = null;
+    u.carrying = null;
     u.due = [];                 // "staged and available" is stale once you have a job
     if (!u.spot) u.spot = this.spotFor('Level One staging', u.id);
     u.target = this.spotFor(o.location, u.id);
@@ -1097,7 +1194,7 @@
       units: this.units, fire: this.fire, victims: this.victims,
       command: this.command, benchmarks: this.benchmarks, orders: this.orders,
       mayday: this.mayday, par: this.par, seq: this.seq,
-      searchProgress: this.searchProgress,
+      search: this.search,
       logLen: this.log.length
     };
   };
@@ -1116,7 +1213,7 @@
     this.units = s.units; this.fire = s.fire; this.victims = s.victims;
     this.command = s.command; this.benchmarks = s.benchmarks;
     this.orders = s.orders; this.mayday = s.mayday; this.par = s.par;
-    if (s.searchProgress != null) this.searchProgress = s.searchProgress;
+    if (s.search) this.search = s.search;
     BC.bus.emit('state', this);
   };
 

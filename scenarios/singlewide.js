@@ -91,6 +91,8 @@ BC.scenario({
     { id: 'exposure', label: 'Exposure, Delta side', level: 0, growSec: 75, spreadTo: [] }
   ],
 
+  searchAreas: [{ id: 'all', label: 'the interior', sec: 150 }],
+
   victims: [
     { id: 'v1', label: 'Adult male occupant', compartment: 'bedroom',
       where: 'the Charlie end', side: 'C', known: true,

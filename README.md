@@ -571,3 +571,22 @@ Whoever is in charge can tap any company and choose **Send to recycle**. The
 medic unit has two jobs instead of the fire tactics: **Set up rehab** and
 **Patient care**. As soon as a victim is brought out, the medic unit on scene
 takes patient care on its own, whatever it was doing.
+
+## Primary search, floor by floor
+
+Each house is split into search areas (`searchAreas` in the scenario file; the
+two-story has a second floor and a first floor). A victim belongs to one area.
+
+- A crew sent to a floor searches that floor only. "Primary search, the
+  interior" or a side sends it to a floor nobody is on yet.
+- A crew that finds a victim brings that one victim out, hands over to the
+  medic unit and is then outside and available. It reports that the search of
+  that floor is not complete.
+- The next crew sent to that floor carries on from where the search stopped.
+  If the victim was found and left, that crew deals with the victim first.
+- A floor is reported complete when it has been searched to the end. The
+  primary all clear comes when every floor is complete.
+- A crew sent to a floor that is already clear says so and is available again.
+
+Areas hold a list of `elements`. Victims are the only kind today; the list is
+there so other things a crew must deal with can be added to a floor later.
