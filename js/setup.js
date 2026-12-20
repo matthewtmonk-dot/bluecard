@@ -40,6 +40,9 @@
       field('Air clock', select('airSpeed', [
         ['2', 'Twice as fast — comes up in a 10-minute drill'], ['1', 'Real time'],
         ['3', 'Three times as fast'], ['0', 'Off']], sv.airSpeed || '2')) + '</div>' +
+      field('Fire pace', select('pacePick', [
+        ['1.6', 'Relaxed — time to think and talk before it gets worse'],
+        ['1', 'Standard'], ['0.7', 'Fast — for a crew that has done this before']], sv.pace || '1.6')) +
       field('Where is it', select('wherePick', [
         ['scn', 'The scenario\'s own street and units'],
         ['pin', 'Drop a pin on the map — the nearest stations respond']], 'scn')) +
@@ -88,9 +91,10 @@
       var speed = +$('#airSpeed').value, scnId = $('#scnPick').value;
       BC.store.set('hostSetup', { scn: scnId, radio: $('#radioPick').value, view: $('#viewPick').value,
         prompt: $('#promptPick').value, me: $('#mePick').value, airMin: +$('#airMin').value || 15,
-        airSpeed: String(speed) });
+        airSpeed: String(speed), pace: $('#pacePick').value });
       var cfg = {
         radio: $('#radioPick').value, simple: $('#viewPick').value === 'simple',
+        pace: +$('#pacePick').value || 1.6,
         air: { on: speed > 0, workMin: Math.max(5, +$('#airMin').value || 15), speed: speed || 1 }
       };
       var prompt = $('#promptPick').value;
@@ -332,8 +336,9 @@
           'file, so that address will not work on anyone else\'s phone. Use the GitHub Pages link.</p>' : '') +
       '<h3>Players <span id="pCount" class="hint"></span></h3><div class="roster" id="plist"></div>' +
       '<h3>Seats</h3><div class="roster" id="roster"></div>' +
-      '<p class="hint">People can pick their own seat, or you can put them in one here. ' +
-      'Empty seats are run by the computer.</p>' +
+      '<p class="hint">People are seated as they join: Command first, then the battalion chief, ' +
+      'second due, third due. Move anyone with the menu beside their name. ' +
+      'Every seat without a person is run by the computer.</p>' +
       '<div class="btn-row" style="margin-top:16px">' +
       (begun ? '' : '<button class="btn" id="mStart">Start the exercise</button>') +
       '<button class="btn btn-ghost" id="mClose">' + (begun ? 'Close' : 'Not yet') + '</button>' +

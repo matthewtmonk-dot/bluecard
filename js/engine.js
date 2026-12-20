@@ -17,10 +17,15 @@
                 lowPct is where the low-air alarm sounds; speed compresses the
                 clock so air comes up inside a ten-minute drill.
        bind     { unitId: { label, offset } } when the response was built from a
-                pin on the map instead of the scenario's own roster            */
+                pin on the map instead of the scenario's own roster
+       pace     how slowly the fire develops. 1 is the scenario as written;
+                1.6 gives an officer time to think and talk. Knocking a fire
+                down is not slowed, only its growth and spread.
+     Recycle is ten minutes of real time (out, a fresh cylinder, water, back to
+     the door) and rehab twenty; both are divided by the air clock's speed. */
   BC.CFG_DEFAULT = {
-    radio: 'builtin', simple: false, approach: true, rideIn: 40,
-    air: { on: true, workMin: 15, lowPct: 33, speed: 2, recycleMin: 3, restMin: 20, maxCycles: 2 },
+    radio: 'builtin', simple: false, approach: true, rideIn: 40, pace: 1.6,
+    air: { on: true, workMin: 15, lowPct: 33, speed: 2, recycleMin: 10, restMin: 20, maxCycles: 2 },
     bind: null, address: null
   };
   BC.makeCfg = function (c) {
@@ -64,7 +69,7 @@
         arriveSec: ride + (b && b.offset != null ? b.offset : u.arriveSec),
         home: (b && b.home) || null, mins: b ? b.mins : null,
         air: { pct: 100, on: false, cycles: 0, half: false, exit: false, low: false, empty: false },
-        backAt: null,
+        backAt: null, qh: 0, qhDoneAt: null,
         seat: !!u.seat, isCommand: !!u.isCommand, isChief: !!u.isChief,
         note: u.note || '',
         status: 'responding',            // responding | staged | moving | working | out
@@ -80,11 +85,16 @@
       };
     });
 
-    this.fire = { comps: {}, waterOnAt: null, waterProblem: false };
+    /* The compartment that is burning hardest when you pull up is the seat of
+       the fire. It behaves differently from the rooms the fire extends into. */
+    this.fire = { comps: {}, waterOnAt: null, waterProblem: false, startedAt: null };
+    var seat = null;
+    scn.compartments.forEach(function (c) { if (!seat || c.level > seat.level) seat = c; });
     scn.compartments.forEach(function (c) {
       self.fire.comps[c.id] = {
-        id: c.id, label: c.label, level: c.level, t: 0, sup: 0,
-        spreadFiredAt: null, collapsed: false
+        id: c.id, label: c.label, level: c.level, init: c.level, peak: c.level,
+        origin: c === seat && c.level > 0,
+        t: 0, sup: 0, spreadT: 0, cool: 0, hold: 0, collapsed: false
       };
     });
 
@@ -159,6 +169,7 @@
     this.clock++;
     this.stepUnits();
     this.stepAir();
+    this.stepOrders();
     this.stepFire(); this.markPeaks();
     this.stepVictims();
     this.stepBenchmarks();
@@ -312,21 +323,41 @@
   };
 
   /* ── fire ────────────────────────────────────────────────────── */
+  /* Which compartment a fire-control crew is putting water on. It starts on
+     the one it was sent to and, once that is dark, moves to whatever is still
+     burning — a crew assigned fire control chases the fire, it does not stand
+     in a room that is already out. */
+  Engine.prototype.fireTarget = function (u) {
+    var comps = this.fire.comps, c = this.locToComp(u.assignment.location);
+    if (c && comps[c].level >= 2 && comps[c].level < 5) return c;
+    var worst = this.worstComp();
+    if (worst && worst.level >= 1) return worst.id;
+    if (c && comps[c].level >= 1) return c;
+    var any = null;
+    Object.keys(comps).forEach(function (k) { if (!any && comps[k].level >= 1) any = k; });
+    return any;
+  };
+
   Engine.prototype.suppressedComps = function () {
     var self = this, set = {};
+    if (this.fire.waterProblem) return set;
     Object.keys(this.units).forEach(function (id) {
       var u = self.units[id];
       if (u.status !== 'working' || !u.assignment) return;
-      if (u.assignment.objective !== 'F/C') return;
-      if (self.fire.waterProblem) return;
-      var c = self.locToComp(u.assignment.location);
+      if (u.assignment.objective !== 'F/C' || u.assignment.task === 'quick hit') return;
+      var c = self.fireTarget(u);
       if (c) set[c] = true;
-      else {                              /* exterior position — hit the worst one */
-        var worst = self.worstComp();
-        if (worst) set[worst.id] = true;
-      }
     });
     return set;
+  };
+
+  /* Put a crew back in the pool where it stands: nothing assigned, available. */
+  Engine.prototype.release = function (unitId) {
+    var u = this.units[unitId];
+    if (!u) return;
+    u.assignment = null; u.objective = null; u.target = null; u.workingSince = null;
+    u.qh = 0; u.air.on = false;
+    if (u.status === 'working' || u.status === 'moving') { u.status = 'staged'; u.idleSince = this.clock; }
   };
 
   Engine.prototype.locToComp = function (loc) {
@@ -355,21 +386,22 @@
      want the opposite: a building that has gone is the worst it ever looked,
      and the scene must not quietly reset to "fire out" at that moment. */
   /* How far the fire has got, as one of the five picture stages (0 out,
-     1 smoke only, 2 working fire, 3 extended, 4 building lost). Used by
-     scenarios whose pictures are real photographs of each stage. A fire that
-     has burned and been knocked back shows as 0, the charred after-picture,
-     never as the untouched building with smoke coming from it. */
+     1 smoke only, 2 working fire at the seat, 3 extended, 4 building lost).
+     A fire that burned and has been knocked back shows as 0, the charred
+     after-picture, and stays there: it never drops back to the untouched
+     building with smoke coming from it. */
   Engine.prototype.sceneStage = function () {
-    var self = this, top = 0, burning = 0, gone = 0, peak = 0;
+    var self = this, top = 0, burning = 0, gone = 0, peak = 0, ext = false, seat = 0;
     Object.keys(this.fire.comps).forEach(function (id) {
       var c = self.fire.comps[id], l = c.level || 0;
       top = Math.max(top, l); peak = Math.max(peak, c.peak || l);
       if (l >= 3) burning++;
       if (l >= 5) gone++;
+      if (c.origin) seat = l; else if (l >= 3) ext = true;
     });
     if (gone >= 2 || (gone >= 1 && burning >= 3)) return 4;
-    if (burning >= 2) return 3;
-    if (top >= 3) return 2;
+    if (ext) return 3;
+    if (seat >= 3) return 2;
     if (top >= 1) return peak >= 3 ? 0 : 1;
     return 0;
   };
@@ -389,17 +421,74 @@
     return n;
   };
 
+  /* A quick hit is water from outside for well under a minute. It knocks the
+     main body of fire back two levels at most and holds everything where it
+     is for a few minutes. It does not put the fire out: the crew is free
+     again when it is done, and somebody still has to go in. */
+  Engine.prototype.stepQuickHit = function () {
+    var self = this, pace = this.cfg.pace || 1;
+    if (this.fire.waterProblem) return;
+    Object.keys(this.units).forEach(function (id) {
+      var u = self.units[id];
+      if (u.status !== 'working' || !u.assignment || u.assignment.task !== 'quick hit') return;
+      u.qh = (u.qh || 0) + 1;
+      var w = self.worstComp();
+      if (u.qh % 20 === 0 && w && w.level > 2) {
+        w.level--; w.t = 0;
+        self.note(w.label + ' is darkening down from the quick hit.', 'good');
+      }
+      w = self.worstComp();
+      if (u.qh < 45 && w && w.level > 2) return;
+      var until = self.clock + Math.round(150 * pace);
+      Object.keys(self.fire.comps).forEach(function (k) {
+        var c = self.fire.comps[k];
+        if (c.level >= 1) { c.hold = until; c.t = 0; c.spreadT = 0; }
+      });
+      var loc = u.assignment.location;
+      self.release(id);
+      u.qhDoneAt = self.clock;
+      self.note('Quick hit is done. It has bought a few minutes. It has not put the fire out.', 'good');
+      BC.bus.emit('quickHitDone', { unit: u, location: loc });
+    });
+  };
+
+  /* The fire.
+     - Nothing moves until the first unit is on scene: what you see when you
+       pull up is the starting point, however long the ride was.
+     - Water on a compartment knocks it back a level every knockSec, and while
+       water is on it, it neither grows nor spreads.
+     - The seat of the fire comes back if it is left at "smoke under pressure"
+       or worse. Knocked right down, it stays down.
+     - A room the fire has extended into only keeps developing while something
+       is feeding it, or once it is a working fire in its own right. Cut off
+       early, it eases and stops.
+     So a fire that has been knocked down does not flare back up on its own. */
   Engine.prototype.stepFire = function () {
-    var self = this, scn = this.scn, sup = this.suppressedComps();
+    var self = this, scn = this.scn, f = this.fire, pace = this.cfg.pace || 1;
+
+    if (f.startedAt == null) {
+      var here = Object.keys(this.units).some(function (id) {
+        return self.units[id].status !== 'responding';
+      });
+      if (!here) return;
+      f.startedAt = this.clock;
+    }
+
+    this.stepQuickHit();
+    var sup = this.suppressedComps(), fed = {};
+    scn.compartments.forEach(function (def) {
+      var c = f.comps[def.id];
+      if (c.level >= 3 && !sup[c.id] && !(c.hold > self.clock))
+        (def.spreadTo || []).forEach(function (t) { fed[t] = true; });
+    });
 
     scn.compartments.forEach(function (def) {
-      var c = self.fire.comps[def.id];
+      var c = f.comps[def.id];
       if (c.level <= 0) return;
 
       if (sup[c.id]) {
-        /* water on it — knockSec of water buys you one level back */
         c.sup = (c.sup || 0) + 1;
-        c.t = 0;
+        c.t = 0; c.cool = 0;
         if (c.sup >= (def.knockSec || 45)) {
           c.sup = 0;
           c.level = Math.max(0, c.level - 1);
@@ -408,11 +497,13 @@
         return;
       }
       c.sup = 0;
+      if (c.hold > self.clock) return;           /* a quick hit is holding it */
 
-      /* growth stops at 5 — but a lost compartment still feeds the next one */
-      if (c.level < 5) {
-        c.t++;
-        if (c.t >= (def.growSec || 70)) {
+      var grows = c.origin ? c.level >= 2 : (c.level >= 3 || !!fed[c.id]);
+      if (grows && c.level < 5) {
+        c.cool = 0; c.t++;
+        var g = (c.origin && c.level < c.init ? (def.regrowSec || 75) : (def.growSec || 70)) * pace;
+        if (c.t >= g) {
           c.t = 0;
           c.level++;
           self.note(c.label + ' — now ' + LEVEL_WORDS[c.level] + '.',
@@ -422,14 +513,21 @@
             self.say('SIM', def.collapseNote || (c.label + ' has failed.'), 'priority');
           }
         }
+      } else if (!grows && c.level === 2) {
+        c.cool++;
+        if (c.cool >= 90 * pace) {
+          c.cool = 0; c.level = 1;
+          self.note(c.label + ' — smoke is lifting.', 'good');
+        }
       }
 
-      /* spread */
+      /* spread: only from a compartment that is burning freely */
       if (def.spreadTo && def.spreadTo.length && c.level >= (def.spreadAt || 3)) {
-        if (c.spreadFiredAt == null) c.spreadFiredAt = self.clock;
-        if (self.clock - c.spreadFiredAt >= (def.spreadDelay || 90)) {
+        c.spreadT = (c.spreadT || 0) + 1;
+        if (c.spreadT >= (def.spreadDelay || 90) * pace) {
+          c.spreadT = 0;
           def.spreadTo.forEach(function (tid) {
-            var t = self.fire.comps[tid];
+            var t = f.comps[tid];
             if (t && t.level === 0) {
               t.level = 1; t.t = 0;
               self.note('Fire has extended to ' + t.label.toLowerCase() + '.', 'bad');
@@ -437,7 +535,6 @@
                        t.label.toLowerCase() + '.', 'priority');
             }
           });
-          c.spreadFiredAt = self.clock;      /* allow re-spread later */
         }
       }
     });
@@ -511,36 +608,34 @@
 
   /* ── benchmarks ──────────────────────────────────────────────── */
   Engine.prototype.stepBenchmarks = function () {
-    var self = this;
-    var sup = Object.keys(this.suppressedComps()).length;
-    if (sup > 0 && !this.benchmarks.water.reachedAt) {
-      var anyWorking = false;
-      Object.keys(this.units).forEach(function (id) {
+    var self = this, bm = this.benchmarks;
+    function reach(id, text) {
+      if (bm[id].reachedAt) return;
+      bm[id].reachedAt = self.clock;
+      self.note(text, 'good');
+      BC.bus.emit('benchReached', { id: id });
+    }
+    /* water from any line counts, a quick hit included */
+    if (!bm.water.reachedAt && !this.fire.waterProblem) {
+      var wet = Object.keys(this.units).some(function (id) {
         var u = self.units[id];
-        if (u.status === 'working' && u.assignment && u.assignment.objective === 'F/C' &&
-            self.clock - u.workingSince >= 15) anyWorking = true;
+        return u.status === 'working' && u.assignment && u.assignment.objective === 'F/C' &&
+               self.clock - u.workingSince >= 15;
       });
-      if (anyWorking) {
-        this.benchmarks.water.reachedAt = this.clock;
-        this.note('Water is on the fire. Command should announce this.', 'good');
-      }
+      if (wet) reach('water', 'Water is on the fire. Command should announce this.');
     }
 
     var vs = Object.keys(this.victims).map(function (k) { return self.victims[k]; });
     var searchedEnough = this.searchProgress > 240;
     var noneLeft = vs.every(function (v) { return v.status === 'removed' || v.status === 'deceased'; });
-    if (!this.benchmarks.allclear.reachedAt && searchedEnough && noneLeft) {
-      this.benchmarks.allclear.reachedAt = this.clock;
-      this.note('Primary search is complete. Command should announce a primary all clear.', 'good');
-    }
+    if (searchedEnough && noneLeft)
+      reach('allclear', 'Primary search is complete. Command should announce a primary all clear.');
 
-    var allOut = Object.keys(this.fire.comps).every(function (k) {
-      return self.fire.comps[k].level <= 1;
-    });
-    if (!this.benchmarks.knockdown.reachedAt && allOut && this.benchmarks.water.reachedAt) {
-      this.benchmarks.knockdown.reachedAt = this.clock;
-      this.note('Fire is knocked down.', 'good');
-    }
+    var comps = Object.keys(this.fire.comps).map(function (k) { return self.fire.comps[k]; });
+    if (bm.water.reachedAt && comps.every(function (c) { return c.level <= 1; }))
+      reach('knockdown', 'Fire is knocked down.');
+    if (bm.knockdown.reachedAt && comps.every(function (c) { return c.level <= 0; }))
+      reach('control', 'The fire is out. Command should announce fire control.');
   };
 
   Engine.prototype.announce = function (id, quiet) {
@@ -607,7 +702,11 @@
   };
 
   /* ── the Order Model ─────────────────────────────────────────── */
-  Engine.prototype.sendOrder = function (to, task, location, objective) {
+  /* opts.voice: Command gave the order out loud and tapped it in. The order
+     goes on the timeline without being read out again, and if nobody taps an
+     answer to the repeat-back the crew goes to work anyway, so one missed tap
+     never stalls the drill. */
+  Engine.prototype.sendOrder = function (to, task, location, objective, opts) {
     var u = this.units[to];
     if (!u) return null;
     var cname = this.command.name || 'Command';
@@ -616,8 +715,13 @@
       sentAt: this.clock, state: 'sent', readback: null, correctedOnce: false
     };
     this.orders.push(o);
-    this.say(cname, cname + ' to ' + u.label + '. ' + this.orderSentence(o), 'command',
-             { orderId: o.id });
+    if (opts && opts.voice) {
+      o.voice = true;
+      this.mark(cname, cname + ' to ' + u.label + '. ' + this.orderSentence(o), { orderId: o.id });
+    } else {
+      this.say(cname, cname + ' to ' + u.label + '. ' + this.orderSentence(o), 'command',
+               { orderId: o.id });
+    }
     BC.bus.emit('orderSent', o);
     return o;
   };
@@ -646,21 +750,36 @@
     BC.bus.emit('orderReadback', o);
   };
 
-  Engine.prototype.confirmOrder = function (orderId) {
+  Engine.prototype.stepOrders = function () {
+    var self = this;
+    this.orders.forEach(function (o) {
+      if (!o.voice || o.state !== 'readback' || !o.readback) return;
+      if (self.clock - o.readback.at >= (o.readback.correct ? 8 : 20)) self.confirmOrder(o.id, true);
+    });
+  };
+
+  /* auto: nobody answered the repeat-back in time and the crew has gone to work */
+  Engine.prototype.confirmOrder = function (orderId, auto) {
     var o = this.orders.filter(function (x) { return x.id === orderId; })[0];
     if (!o || o.state !== 'readback') return;
-    var cname = this.command.name || 'Command';
+    var cname = this.command.name || 'Command', self = this;
+    function ok() {
+      if (auto) return;
+      if (o.voice) self.mark(cname, "That's correct.", { orderId: o.id });
+      else self.say(cname, "That's correct.", 'command', { orderId: o.id });
+    }
 
     if (o.readback && o.readback.correct === false) {
-      /* Command confirmed a WRONG repeat-back — that is a scored miss */
+      /* a WRONG repeat-back that was confirmed, or let go — a scored miss */
       o.state = 'confirmed';
       o.confirmedWrong = true;
-      this.say(cname, "That's correct.", 'command', { orderId: o.id });
-      this.note('That repeat-back was wrong and you confirmed it. The board wants a ' +
-                'wrong repeat-back corrected.', 'bad');
+      ok();
+      this.note(auto ? 'That repeat-back was wrong and nobody corrected it.'
+        : 'That repeat-back was wrong and you confirmed it. The board wants a ' +
+          'wrong repeat-back corrected.', 'bad');
     } else {
       o.state = 'confirmed';
-      this.say(cname, "That's correct.", 'command', { orderId: o.id });
+      ok();
     }
     o.confirmedAt = this.clock;
     this.activate(o);
@@ -673,8 +792,9 @@
     var u = this.units[o.to];
     o.correctedOnce = true;
     o.state = 'sent';
-    this.say(cname, 'Negative. ' + u.label + ', ' + this.orderSentence(o), 'command',
-             { orderId: o.id });
+    if (o.voice) this.mark(cname, 'Negative. ' + u.label + ', ' + this.orderSentence(o), { orderId: o.id });
+    else this.say(cname, 'Negative. ' + u.label + ', ' + this.orderSentence(o), 'command',
+                  { orderId: o.id });
     BC.bus.emit('orderResent', o);
   };
 
@@ -686,6 +806,7 @@
     u.status = 'moving';
     u.idleSince = null;
     u.workingSince = null;
+    u.qh = 0; u.qhDoneAt = null;
     u.due = [];                 // "staged and available" is stale once you have a job
     if (!u.spot) u.spot = this.spotFor('Level One staging', u.id);
     u.target = this.spotFor(o.location, u.id);

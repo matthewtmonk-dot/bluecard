@@ -13,7 +13,7 @@
 (function (BC) {
 
   var $ = BC.$, esc = BC.esc;
-  var P = { picking: null, dismissed: {}, phase: '', map: null };
+  var P = { pick: null, irr: {}, fu: {}, dismissed: {}, phase: '', map: null };
 
   /* The fast tactics. `task` and `obj` are the board's own words, so the
      instructor's site plan and the scoring sheet read the same as before.
@@ -58,14 +58,43 @@
   }
 
   /* ═════════════ the cards ═════════════ */
+
+  /* Rebuild the cards without replacing the ones that have not changed. The
+     view is redrawn every couple of seconds as state arrives; swapping a
+     button out from under a thumb loses the tap. */
+  function sync(body, tmp) {
+    var olds = [].slice.call(body.children), news = [].slice.call(tmp.children);
+    news.forEach(function (n, i) {
+      var o = olds[i];
+      if (o && o.tagName === 'DETAILS' && n.tagName === 'DETAILS') n.open = o.open;
+      if (o && o.outerHTML === n.outerHTML) return;
+      if (o) body.replaceChild(n, o); else body.appendChild(n);
+    });
+    for (var i = news.length; i < olds.length; i++) body.removeChild(olds[i]);
+  }
+  function again() { BC.UI.renderActions(); }
+  function mins(sec) { return Math.max(1, Math.ceil(sec / 60)); }
+
+  /* Who is running the incident right now: the first-due officer until the
+     transfer, the chief after it. */
+  function inCharge(e, u) {
+    return e.command.transferredTo ? e.command.transferredTo === u.id : !!u.isCommand;
+  }
+
   P.render = function (body) {
-    var e = BC.UI.eng, id = BC.UI.unitId, u = e.units[id], role = BC.UI.role;
     /* never rebuild under somebody's thumb while they are typing */
     if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-    body.innerHTML = '';
     body.classList.add('pv');
+    var tmp = document.createElement('div');
+    P.build(tmp);
+    sync(body, tmp);
+  };
+
+  P.build = function (body) {
+    var e = BC.UI.eng, id = BC.UI.unitId, u = e.units[id];
     if (!u) { card(body, '', '<p>Waiting for a seat…</p>'); return; }
-    var coach = e.promptLevel === 'coach', q = P.quiet();
+    var coach = e.promptLevel === 'coach', q = P.quiet(), c = e.command;
+    var boss = inCharge(e, u), opening = u.isCommand && !c.transferredTo;
 
     /* ── where am I ── */
     var st = u.status, line, tone = '';
@@ -78,7 +107,7 @@
              ' — ' + u.assignment.location +
              (st === 'moving' ? ' (getting in position)' : '');
       tone = 'work';
-    } else { line = 'On scene — staged, no assignment'; }
+    } else { line = u.isChief ? 'On scene' : 'On scene — no assignment'; }
     var head = card(body, 'pv-status ' + tone, '<b>' + esc(u.label) + '</b><span>' + esc(line) + '</span>');
     if (e.cfg.air.on && (u.air.on || u.air.pct < 100) && st !== 'recycle' && st !== 'rehab') {
       var pct = Math.round(u.air.pct), cls = pct <= e.cfg.air.lowPct ? 'low' : pct <= 50 ? 'half' : '';
@@ -86,8 +115,13 @@
         '<div class="pv-air ' + cls + '"><i style="width:' + pct + '%"></i><em>AIR ' + pct + '%</em></div>');
     }
 
+    if (e.ended) {
+      card(body, '', '<h4>Exercise complete</h4><p>' + esc(e.endReason || '') + '</p>');
+      return;
+    }
+
     /* ── MAYDAY in progress, anybody's ── */
-    if (e.mayday && !e.ended) {
+    if (e.mayday) {
       card(body, 'red', '<h4>MAYDAY on the channel</h4><p>Emergency traffic only. ' +
         'Stay off the radio unless Command calls you.</p>');
     }
@@ -96,10 +130,10 @@
     Object.keys(e.victims).forEach(function (vid) {
       var v = e.victims[vid];
       if (v.foundBy !== u.id || v.reported || v.status === 'deceased') return;
-      var c = card(body, 'red', '<h4>You found a victim</h4><p>' + esc(v.label) + ', ' + esc(v.where) +
+      var vc = card(body, 'red', '<h4>You found a victim</h4><p>' + esc(v.label) + ', ' + esc(v.where) +
         '.</p>' + (coach ? '<p class="pv-say">Priority traffic — ' + esc(u.label) +
         ' to Command. We have a victim located on ' + esc(v.where) + '. We are removing.</p>' : ''));
-      btn(c, 'red', q ? 'I told Command' : 'Send priority traffic', function () {
+      btn(vc, 'red', q ? 'I told Command' : 'Send priority traffic', function () {
         send({ kind: 'victimReport', id: vid, quiet: q });
       });
     });
@@ -117,7 +151,7 @@
           'on our assignment.</p>' : ''));
         btn(a2, 'amber', 'Exiting to recycle', function () { send({ kind: 'recycle', quiet: q }); });
         btn(a2, 'ghost', 'Stay and keep working', function () {
-          P.dismissed['exit' + u.air.cycles] = true; BC.UI.renderActions();
+          P.dismissed['exit' + u.air.cycles] = true; again();
         });
       } else if (u.air.half && !u.air.saidHalf) {
         var a1 = card(body, 'amber', '<h4>Half your air</h4><p>Command needs to know now, so relief is ' +
@@ -129,84 +163,236 @@
 
     /* ── a line that is due ── */
     (u.due || []).forEach(function (ln) {
-      var c = card(body, 'blue', '<h4>Say this on the radio</h4><p class="pv-say">' + esc(ln.text) + '</p>' +
+      var dc = card(body, 'blue', '<h4>Say this on the radio</h4><p class="pv-say">' + esc(ln.text) + '</p>' +
         (ln.hint && coach ? '<p class="pv-hint">' + esc(ln.hint) + '</p>' : ''));
-      btn(c, 'blue', q ? 'I said it' : 'Send it', function () {
+      btn(dc, 'blue', q ? 'I said it' : 'Send it', function () {
         send({ kind: 'script', unitId: u.id, key: ln.key, quiet: q });
       });
     });
 
-    if (st === 'responding' || st === 'recycle' || st === 'rehab' || e.ended) {
-      if (e.ended) card(body, '', '<h4>Exercise complete</h4><p>' + esc(e.endReason || '') + '</p>');
-      else if (st === 'responding' && e.running) card(body, 'dim', '<p>Listen to the channel on the way in. ' +
+    /* ── still on the road ── */
+    if (st === 'responding') {
+      if (e.running) card(body, 'dim', '<p>Listen to the channel on the way in. ' +
         'What Command says now is what you will be expected to act on.</p>');
-      P.cmdTools(body, u, role, true);
+      if (u.isCommand && coach) P.boardCard(body);
       return;
     }
 
-    /* ── assignment ── */
-    if (P.picking) {
-      var pc = card(body, '', '<h4>' + esc(P.picking.label) + ' — where?</h4>');
-      var grid = BC.el('div', 'pv-grid');
-      locations(e).forEach(function (loc) {
-        btn(grid, 'ghost', loc.replace(/^the /, ''), function () {
-          var t = P.picking; P.picking = null;
-          send({ kind: 'selfAssign', unitId: u.id, task: t.task, location: loc, objective: t.obj });
+    /* ── choosing an assignment takes the screen until it is done ── */
+    if (P.pick) { P.picker(body, e, u); return; }
+
+    /* ── Command's opening: the initial report, then the follow-up ── */
+    if (opening && !c.irr) P.stepIRR(body, e, u, coach);
+    else if (opening && !c.followup) P.stepFollowup(body, e, u, coach);
+
+    /* ── answers Command owes, before anything else ── */
+    if (boss) P.bossNow(body, e, u, coach, q);
+
+    /* ── this crew's own job ── */
+    if (!u.isChief && st !== 'recycle' && st !== 'rehab' && !(opening && !c.irr)) {
+      if (!u.assignment) {
+        if (u.qhDoneAt != null && e.clock - u.qhDoneAt < 90) {
+          card(body, 'blue', '<h4>Quick hit done</h4><p>The fire is darkened down and you have bought a ' +
+            'few minutes. It is not out. ' + (boss ? 'Put your crew on the next job.'
+              : 'Tell Command you are available.') + '</p>');
+        }
+        var ac = card(body, '', '<h4>' + (boss ? 'What is your crew doing?' : 'What did Command give you?') +
+          '</h4><p class="pv-hint">' + (boss ? 'Say it on the radio, then tap it so the board shows it.'
+            : 'Repeat it back on the radio first. Then tap it.') + '</p>');
+        tacticGrid(ac, function (t) { P.pick = { unit: u.id, tactic: t }; again(); });
+      } else {
+        var wc = card(body, '', '<h4>' + (boss ? 'Your crew' : 'Your assignment') + '</h4><p>' +
+          esc(u.assignment.task) + ' — ' + esc(u.assignment.location) + ' · <b>' +
+          esc(u.assignment.objective) + '</b></p>');
+        var g3 = BC.el('div', 'pv-grid two');
+        btn(g3, 'ghost', 'Task complete', function () { send({ kind: 'taskDone', quiet: q }); });
+        btn(g3, 'ghost', 'Go to recycle', function () { send({ kind: 'recycle', quiet: q }); });
+        btn(g3, 'ghost', 'New assignment', function () { P.pick = { unit: u.id }; again(); });
+        btn(g3, 'red', 'MAYDAY', function () {
+          if (!confirm('Declare a Mayday for ' + u.label + '?')) return;
+          send({ kind: 'mayday', text: 'Mayday, Mayday, Mayday. ' + u.label + '. I am on ' +
+            u.assignment.location + '. I am separated from my crew and I need help.' });
         });
-      });
-      pc.appendChild(grid);
-      btn(pc, 'ghost', 'Back', function () { P.picking = null; BC.UI.renderActions(); });
-    } else if (!u.assignment) {
-      var ac = card(body, '', '<h4>' + (u.isCommand ? 'What is your crew doing?' : 'What did Command give you?') +
-        '</h4><p class="pv-hint">' + (u.isCommand ? 'Say it in your report, then tap it so the board shows it.'
-          : 'Repeat it back on the radio first. Then tap it.') + '</p>');
-      var g2 = BC.el('div', 'pv-grid');
-      P.TACTICS.forEach(function (t) {
-        btn(g2, 'ghost', '<b>' + esc(t.label) + '</b>' + (t.sub ? '<small>' + esc(t.sub) + '</small>' : ''),
-          function () { P.picking = t; BC.UI.renderActions(); }).innerHTML =
-            '<b>' + esc(t.label) + '</b>' + (t.sub ? '<small>' + esc(t.sub) + '</small>' : '');
-      });
-      ac.appendChild(g2);
-    } else {
-      var wc = card(body, '', '<h4>Your assignment</h4><p>' + esc(u.assignment.task) + ' — ' +
-        esc(u.assignment.location) + ' · <b>' + esc(u.assignment.objective) + '</b></p>');
-      var g3 = BC.el('div', 'pv-grid two');
-      btn(g3, 'ghost', 'Task complete', function () { send({ kind: 'taskDone', quiet: q }); });
-      btn(g3, 'ghost', 'Go to recycle', function () { send({ kind: 'recycle', quiet: q }); });
-      btn(g3, 'ghost', 'New assignment', function () { send({ kind: 'taskDone', quiet: true, silent: true }); });
-      btn(g3, 'red', 'MAYDAY', function () {
-        if (!confirm('Declare a Mayday for ' + u.label + '?')) return;
-        send({ kind: 'mayday', text: 'Mayday, Mayday, Mayday. ' + u.label + '. I am on ' +
-          u.assignment.location + '. I am separated from my crew and I need help.' });
-      });
-      wc.appendChild(g3);
-      if (coach) wc.insertAdjacentHTML('beforeend',
-        '<p class="pv-hint">CAN report: <b>C</b>onditions, <b>A</b>ctions, <b>N</b>eeds. ' +
-        'Priority traffic is anything that may change the plan.</p>');
+        wc.appendChild(g3);
+        if (!boss && u.assignment.objective === 'P/S' && e.benchmarks.allclear.reachedAt != null && !u.saidAC) {
+          var sc = card(body, 'blue', '<h4>Your search is complete</h4>' + (coach ? '<p class="pv-say">' +
+            esc(u.label) + ' to Command, primary search is complete. We have an all clear.</p>'
+            : '<p>Tell Command.</p>'));
+          btn(sc, 'blue', q ? 'I told Command' : 'Send it', function () { send({ kind: 'allClear', quiet: q }); });
+        }
+        if (coach && !boss) wc.insertAdjacentHTML('beforeend',
+          '<p class="pv-hint">CAN report: <b>C</b>onditions, <b>A</b>ctions, <b>N</b>eeds. ' +
+          'Priority traffic is anything that may change the plan.</p>');
+      }
     }
 
-    P.cmdTools(body, u, role, false);
-  };
-
-  /* The few things the officer in charge taps so the board keeps up with
-     what was said: the command name, the strategy, and the benchmarks. */
-  P.cmdTools = function (body, u, role, enroute) {
-    var e = BC.UI.eng, c = e.command, chief = null;
-    Object.keys(e.units).forEach(function (k) { if (e.units[k].isChief) chief = e.units[k]; });
-    var inCharge = (role === 'command' && !c.transferredTo) || (role === 'chief' && c.transferredTo === u.id);
-
-    if (role === 'chief' && !enroute && !c.transferredTo) {
+    /* ── the chief, before and at the transfer ── */
+    if (u.isChief && !c.transferredTo) {
       var tc = card(body, 'blue', '<h4>Take the transfer</h4><p>Ask Command for the rundown and a CAN. ' +
         'Check positions match conditions, then assume command.</p>');
-      btn(tc, 'blue', 'I have assumed command', function () { send({ kind: 'assume', quiet: P.quiet() }); });
+      btn(tc, 'blue', 'I have assumed command', function () { send({ kind: 'assume', quiet: q }); });
     }
-    if (role === 'command' && !enroute && chief && chief.status !== 'responding' && !c.transferredTo) {
-      card(body, 'blue', '<h4>' + esc(chief.label) + ' is on scene</h4><p>You owe a unit rundown and a ' +
-        'CAN report. The chief assumes command, confirms the strategy and makes the resource call.</p>');
-    }
-    if (!inCharge || enroute) {
-      if (role === 'command' && enroute && e.promptLevel === 'coach') P.boardCard(body);
+
+    if (boss) P.bossBoard(body, e, u, coach, q);
+  };
+
+  function tacticGrid(parent, onPick) {
+    var g = BC.el('div', 'pv-grid');
+    P.TACTICS.forEach(function (t) {
+      btn(g, 'ghost', '', function () { onPick(t); }).innerHTML =
+        '<b>' + esc(t.label) + '</b>' + (t.sub ? '<small>' + esc(t.sub) + '</small>' : '');
+    });
+    parent.appendChild(g);
+  }
+
+  /* Pick a tactic, then where. Used for your own crew, for a unit Command is
+     assigning, and for the crew's job inside the initial radio report. */
+  P.picker = function (body, e, u) {
+    var pk = P.pick, x = e.units[pk.unit];
+    if (!x) { P.pick = null; return; }
+    var who = pk.unit === u.id ? 'Your crew' : x.label;
+    if (!pk.tactic) {
+      var c1 = card(body, '', '<h4>' + esc(who) + ' — what is the assignment?</h4>');
+      tacticGrid(c1, function (t) { pk.tactic = t; again(); });
+      btn(c1, 'ghost', 'Back', function () { P.pick = null; again(); });
       return;
+    }
+    var c2 = card(body, '', '<h4>' + esc(who) + ' — ' + esc(pk.tactic.label.toLowerCase()) + ' — where?</h4>');
+    var grid = BC.el('div', 'pv-grid');
+    locations(e).forEach(function (loc) {
+      btn(grid, 'ghost', loc.replace(/^the /, ''), function () {
+        var t = pk.tactic;
+        P.pick = null;
+        if (pk.irr) P.irr.t = { task: t.task, obj: t.obj, label: t.label, location: loc };
+        else if (pk.unit === u.id)
+          send({ kind: 'selfAssign', unitId: u.id, task: t.task, location: loc, objective: t.obj });
+        else send({ kind: 'assign', to: pk.unit, task: t.task, location: loc, objective: t.obj });
+        again();
+      });
+    });
+    c2.appendChild(grid);
+    btn(c2, 'ghost', 'Back', function () { pk.tactic = null; again(); });
+  };
+
+  /* Step one. The officer gives the report on the radio; this records the
+     three things the board needs from it — the command name, the strategy and
+     what the first-due crew is doing — and puts that crew to work. */
+  P.stepIRR = function (body, e, u, coach) {
+    var d = P.irr;
+    var ic = card(body, 'blue', '<h4>Step 1 — initial radio report</h4>' +
+      (coach ? '<ol class="pv-ol"><li>Building — size, height, occupancy</li><li>Problem, and where it is</li>' +
+        '<li>Action plan — task, location, objectives</li><li>Strategy</li>' +
+        '<li>Resource determination</li><li>Assume and name command</li></ol>' : '') +
+      '<p class="pv-hint">Give it on the radio. Then record it:</p>' +
+      '<div class="pv-row"><input id="pvIrrName" class="text-tx" placeholder="Command name (the street)" value="' +
+      esc(d.name || '') + '"></div>');
+    ic.querySelector('#pvIrrName').oninput = function () { d.name = this.value; };
+    var sg = BC.el('div', 'pv-grid three');
+    BC.VOCAB.strategy.forEach(function (s) {
+      btn(sg, d.strategy === s ? 'on' : 'ghost', s, function () { d.strategy = s; again(); });
+    });
+    ic.appendChild(sg);
+    btn(ic, d.t ? 'on' : 'ghost', d.t ? 'Your crew: ' + esc(d.t.label.toLowerCase()) + ' — ' +
+      esc(d.t.location.replace(/^the /, '')) : 'Your crew is doing… (tap to choose)',
+      function () { P.pick = { unit: u.id, irr: true }; again(); });
+    btn(ic, 'blue', 'Initial report given', function () {
+      var nm = (ic.querySelector('#pvIrrName').value || d.name || '').trim();
+      send({ kind: 'irrGiven', name: nm || null, strategy: d.strategy || null,
+             task: d.t ? d.t.task : null, location: d.t ? d.t.location : null,
+             objective: d.t ? d.t.obj : null });
+      P.irr = {};
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      again();
+    });
+  };
+
+  /* Step two. */
+  P.stepFollowup = function (body, e, u, coach) {
+    var d = P.fu;
+    var fc = card(body, 'blue', '<h4>Step 2 — follow-up report</h4>' +
+      (coach ? '<ol class="pv-ol"><li>Result of the 360</li><li>Basement</li><li>Safety concerns</li>' +
+        '<li>Strategy confirmed</li><li>Accountability location</li></ol>' : '') +
+      '<p class="pv-hint">Give it on the radio. Then tap your accountability location:</p>');
+    var ag = BC.el('div', 'pv-grid');
+    BC.VOCAB.accountability.forEach(function (a) {
+      btn(ag, d.acc === a ? 'on' : 'ghost', a, function () { d.acc = a; again(); });
+    });
+    fc.appendChild(ag);
+    btn(fc, 'blue', 'Follow-up given', function () {
+      send({ kind: 'followupGiven', accountability: d.acc || null });
+      P.fu = {};
+      again();
+    });
+  };
+
+  /* What the person in charge has to answer right now: a repeat-back, a
+     benchmark that has been reached, and the companies waiting for a job. */
+  P.bossNow = function (body, e, u, coach, q) {
+    var c = e.command, cname = c.name || 'Command';
+
+    e.orders.forEach(function (o) {
+      if (!o.voice || o.state !== 'readback') return;
+      var x = e.units[o.to], said = '';
+      e.log.forEach(function (l) { if (l.orderId === o.id && l.readback) said = l.text; });
+      var rc = card(body, 'blue', '<h4>' + esc(x ? x.label : o.to) + ' repeated it back</h4>' +
+        '<p class="pv-say">' + esc(said || '') + '</p>');
+      var rg = BC.el('div', 'pv-grid');
+      btn(rg, 'blue', 'That\'s correct', function () { send({ kind: 'confirm', orderId: o.id }); again(); });
+      btn(rg, 'ghost', 'Negative — say it again', function () { send({ kind: 'correct', orderId: o.id }); again(); });
+      rc.appendChild(rg);
+    });
+
+    BC.VOCAB.benchmarks.forEach(function (b) {
+      var s = e.benchmarks[b.id];
+      if (s.reachedAt == null || s.announcedAt != null) return;
+      var bc = card(body, 'amber', '<h4>Announce it: ' + esc(b.label.toLowerCase()) + '</h4>' +
+        (coach ? '<p class="pv-say">' + esc(cname) + ' to Central, we have ' + esc(b.label.toLowerCase()) + '.</p>' : ''));
+      btn(bc, 'amber', q ? 'I announced it' : 'Send it', function () {
+        send({ kind: 'benchmark', id: b.id, quiet: q }); again();
+      });
+    });
+
+    var others = Object.keys(e.units).map(function (k) { return e.units[k]; })
+      .filter(function (x) { return x.id !== u.id; })
+      .sort(function (a, b) { return a.arriveSec - b.arriveSec; });
+    if (!others.length || !(e.running || e.clock)) return;
+    body.appendChild(BC.el('p', 'pv-hint pv-head', 'Your companies — tap one to give it a job'));
+    others.forEach(function (x) {
+      var s = x.status, what, cls = '', can = false, label = 'Assign';
+      var pend = e.orders.filter(function (o) { return o.to === x.id && o.voice && o.state === 'sent'; }).length;
+      if (s === 'responding') { what = 'responding, about ' + mins(x.arriveSec - e.clock) + ' min out'; cls = 'dim'; }
+      else if (s === 'recycle') what = 'changing cylinders, about ' + mins(x.backAt - e.clock) + ' min';
+      else if (s === 'rehab') what = 'in rehab, about ' + mins(x.backAt - e.clock) + ' min';
+      else if (pend) what = 'order given — waiting for the repeat-back';
+      else if (x.isChief) what = 'on scene' + (c.transferredTo === x.id ? ', has command' : '');
+      else if (x.assignment) {
+        what = x.assignment.task + ' — ' + x.assignment.location.replace(/^the /, '') +
+          (s === 'moving' ? ' (getting in position)' : '') +
+          (x.air.on ? ' · air ' + Math.round(x.air.pct / 10) * 10 + '%' : '');
+        can = true; label = 'Change';
+      } else { what = 'on scene, waiting for an assignment'; cls = 'wait'; can = true; }
+      var row = card(body, 'pv-unit ' + cls, '<div><b>' + esc(x.label) + '</b><span>' + esc(what) + '</span></div>');
+      if (can) btn(row, cls === 'wait' ? 'amber' : 'ghost', label, function () { P.pick = { unit: x.id }; again(); });
+    });
+  };
+
+  /* The standing board for whoever is in charge: the transfer, the command
+     name and strategy, and every benchmark. */
+  P.bossBoard = function (body, e, u, coach, q) {
+    var c = e.command, chief = null;
+    Object.keys(e.units).forEach(function (k) { if (e.units[k].isChief) chief = e.units[k]; });
+
+    if (u.isCommand && chief && chief.status !== 'responding' && !c.transferredTo) {
+      var xc = card(body, 'blue', '<h4>' + esc(chief.label) + ' is on scene</h4><p>You owe a unit rundown and a ' +
+        'CAN report. The chief assumes command, confirms the strategy and makes the resource call.</p>');
+      var xg = BC.el('div', 'pv-grid');
+      btn(xg, c.rundownGiven ? 'on' : 'ghost', 'Rundown given', function () {
+        if (!c.rundownGiven) send({ kind: 'cmdMark', what: 'rundown' }); again();
+      });
+      btn(xg, c.canGiven ? 'on' : 'ghost', 'CAN given', function () {
+        if (!c.canGiven) send({ kind: 'cmdMark', what: 'can' }); again();
+      });
+      xc.appendChild(xg);
     }
 
     var cc = card(body, '', '<h4>Command board</h4>' +
@@ -214,25 +400,23 @@
       esc((c.name || '').replace(/ Command$/, '')) + '"><button class="pv-btn ghost" id="pvNameGo">Set</button></div>');
     var sg = BC.el('div', 'pv-grid three');
     BC.VOCAB.strategy.forEach(function (s) {
-      btn(sg, c.strategy === s ? 'on' : 'ghost', s, function () { send({ kind: 'cmdSet', strategy: s }); });
+      btn(sg, c.strategy === s ? 'on' : 'ghost', s, function () { send({ kind: 'cmdSet', strategy: s }); again(); });
     });
     cc.appendChild(sg);
     cc.querySelector('#pvNameGo').onclick = function () {
       var v = cc.querySelector('#pvName').value.trim();
-      if (v) { document.activeElement.blur(); send({ kind: 'cmdSet', name: v, by: u.id }); }
+      if (v) { document.activeElement.blur(); send({ kind: 'cmdSet', name: v, by: u.id }); again(); }
     };
-    var bh = BC.el('p', 'pv-hint', 'Tap a benchmark as you announce it:');
-    cc.appendChild(bh);
+    cc.appendChild(BC.el('p', 'pv-hint', 'Tap a benchmark as you announce it:'));
     var bg = BC.el('div', 'pv-grid two');
     BC.VOCAB.benchmarks.forEach(function (d) {
       var s = e.benchmarks[d.id];
       var b = btn(bg, s.announcedAt != null ? 'on' : 'ghost', d.label, function () {
-        if (s.announcedAt == null) send({ kind: 'benchmark', id: d.id, quiet: P.quiet() });
+        if (s.announcedAt == null) { send({ kind: 'benchmark', id: d.id, quiet: q }); again(); }
       });
       if (s.reachedAt != null && s.announcedAt == null) b.classList.add('ready');
     });
     cc.appendChild(bg);
-    if (e.promptLevel === 'coach') P.boardCard(body);
     var lk = BC.el('button', 'link-btn', 'Open the full command tools');
     lk.onclick = function () { BC.App.setFullTools(true); };
     body.appendChild(lk);

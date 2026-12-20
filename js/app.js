@@ -208,17 +208,24 @@
 
     if (this.isHost) {
       if (m.type === 'hello') {
-        var hid = m.from || m.src;
+        var hid = m.from || m.src, fresh = false;
         /* the relay announces a device before the device sends its name, so
            the first hello may be anonymous and the second fills it in */
         if (hid && !this.players[hid]) this.players[hid] = { name: '', seat: null };
         if (hid && m.name && this.players[hid].name !== m.name) {
-          if (!this.players[hid].name) BC.toast(m.name + ' joined.', 'good');
+          fresh = !this.players[hid].name;
           this.players[hid].name = m.name;
           var held = this.players[hid].seat;
           if (held && this.eng.units[held]) { this.eng.units[held].seatBy = m.name; this.seats[held] = m.name; }
         }
         this.pushFull(); this.renderRoom();
+        /* People are seated in the order that matters as they join: Command,
+           the chief, second due, third due. The instructor can move anyone. */
+        if (fresh) {
+          var seatId = this.players[hid].seat ? null : this.nextSeat();
+          if (seatId) this.assignSeat(hid, seatId);
+          BC.toast(m.name + ' joined' + (seatId ? ' — ' + this.eng.units[seatId].label : '') + '.', 'good');
+        }
         return;
       }
       if (m.type === 'sit') {
@@ -245,8 +252,14 @@
       }
       this.eng.applySnapshot(m.snap);
       this.eng.log = m.log || [];
-      if (!this.seat) { this.offerSeats(); }
-      else { BC.UI.rebuildLog(); this.redraw(); }
+      if (!this.seat && this.pendingSeat) {
+        var ps = this.pendingSeat; this.pendingSeat = null; this.takeSeatLocal(ps);
+      } else if (!this.seat) {
+        /* the instructor's device usually seats you a moment after this
+           arrives; only ask if it has not */
+        clearTimeout(this.seatAsk);
+        this.seatAsk = setTimeout(function () { if (!self.seat) self.offerSeats(); }, 1500);
+      } else { BC.UI.rebuildLog(); this.redraw(); }
       return;
     }
     if (m.type === 'state' && this.eng) { this.eng.applySnapshot(m.snap); this.redraw(); return; }
@@ -258,6 +271,7 @@
       return;
     }
     if (m.type === 'seatOk' && m.to === this.meId) {
+      if (!this.eng) { this.pendingSeat = m.seat; return; }
       this.takeSeatLocal(m.seat);
       return;
     }
@@ -308,12 +322,26 @@
     BC.Net.state({ type: 'state', snap: this.eng.snapshot() });
   };
 
+  /* The order seats fill in: Command, the battalion chief, then the engines
+     and trucks as they arrive. One person is Command; two are Command and the
+     chief; three add second due; four add third due. */
+  App.seatOrder = function () {
+    var e = this.eng;
+    return Object.keys(e.units).map(function (k) { return e.units[k]; }).sort(function (a, b) {
+      function rank(u) { return u.isCommand ? 0 : u.isChief ? 1 : u.seat ? 2 : 3; }
+      return rank(a) - rank(b) || a.arriveSec - b.arriveSec;
+    });
+  };
+  App.nextSeat = function () {
+    var self = this;
+    var free = this.seatOrder().filter(function (u) { return !u.seatBy && u.id !== self.seat; })[0];
+    return free ? free.id : null;
+  };
+
   App.offerSeats = function () {
     var e = this.eng, self = this;
     var html = '<h2>Pick your apparatus</h2><p>' + esc(e.scn.title) + '</p><div class="seat-grid">';
-    e.scn.units.slice().sort(function (a, b) {
-      return e.units[a.id].arriveSec - e.units[b.id].arriveSec;
-    }).forEach(function (u) {
+    this.seatOrder().forEach(function (u) {
       var live = e.units[u.id];
       var taken = !!(live && live.seatBy);
       html += '<button class="seat-card" data-seat="' + esc(u.id) + '"' +
@@ -388,6 +416,50 @@
       case 'correct':
         e.correctOrder(a.orderId);
         break;
+
+      /* ── Command working by voice and tapping it in ───────────────── */
+      case 'irrGiven': {
+        var cu = e.units[who];
+        if (!cu) break;
+        e.command.irr = e.command.irr || { at: e.clock, byVoice: true };
+        if (a.name) {
+          e.command.assumed = true; e.command.name = a.name + ' Command'; e.command.by = who;
+        }
+        if (a.strategy) e.command.strategy = a.strategy;
+        e.mark(e.command.name || cu.label, 'Initial radio report given' +
+               (a.strategy ? ' — ' + a.strategy.toLowerCase() : '') + '.');
+        if (a.task && a.location) e.selfAssign(who, a.task, a.location, a.objective);
+        e.say('DISPATCH', 'Central copies ' + (e.command.name || cu.label + ' on scene') + ' at ' +
+              BC.fmtClock(e.clock) + '.', 'dispatch');
+        break;
+      }
+      case 'followupGiven':
+        e.command.followup = { at: e.clock, byVoice: true, accountability: a.accountability || null };
+        if (a.accountability) e.command.accountability = a.accountability;
+        e.mark(cname, 'Follow-up report given' +
+               (a.accountability ? ' — accountability on ' + a.accountability : '') + '.');
+        break;
+
+      /* Whoever is in charge gives a unit its job. A computer-run crew
+         repeats it back and goes to work; a crew with a person in it just
+         has its board updated, because that person heard it on the radio. */
+      case 'assign': {
+        var boss = src === this.meId || (who && (e.command.transferredTo
+          ? e.command.transferredTo === who : !!(e.units[who] && e.units[who].isCommand)));
+        var tu = e.units[a.to];
+        if (!boss || !tu || tu.status === 'responding' || tu.status === 'recycle' || tu.status === 'rehab') break;
+        if (this.ai.runs(a.to)) e.sendOrder(a.to, a.task, a.location, a.objective, { voice: true });
+        else e.selfAssign(a.to, a.task, a.location, a.objective);
+        break;
+      }
+      case 'allClear': {
+        var su = e.units[who];
+        if (!su) break;
+        su.saidAC = true;
+        var st2 = su.label + ' to Command, primary search is complete. We have an all clear.';
+        if (a.quiet) e.mark(su.label, st2); else e.say(su.label, st2, 'unit');
+        break;
+      }
 
       case 'benchmark': e.announce(a.id, a.quiet); break;
       case 'askCan':    this.ai.askCAN(a.to); break;
@@ -506,8 +578,7 @@
         var du = e.units[(src === this.meId && a.unitId) ? a.unitId : who];
         if (!du || !du.assignment) break;
         var dt = du.label + ' to Command, our task is complete. Request a new assignment.';
-        du.assignment = null; du.objective = null; du.target = null; du.workingSince = null;
-        du.status = 'staged'; du.idleSince = e.clock; du.air.on = false;
+        e.release(du.id);
         if (!a.silent) { if (a.quiet) e.mark(du.label, dt); else e.say(du.label, dt, 'unit'); }
         break;
       }

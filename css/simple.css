@@ -157,3 +157,14 @@ details.pv-card summary{cursor:pointer;font-weight:700;font-size:13.5px}
     height:min(100cqh,calc(100cqw / var(--ar,1.5)));
   }
 }
+
+/* the companies list on the phone of whoever is in charge */
+.pv-head{margin:6px 2px 0;font-weight:700;color:var(--ink2)}
+.pv-unit{display:flex;align-items:center;gap:10px;padding:9px 11px}
+.pv-unit>div{flex:1;min-width:0}
+.pv-unit b{display:block;font-size:14px}
+.pv-unit span{display:block;font-size:12.5px;color:var(--ink2);line-height:1.35}
+.pv-unit .pv-btn{width:auto;flex:0 0 auto;margin:0;padding:10px 14px}
+.pv-unit.wait{border-color:#f59e0b}
+.pv-unit.dim b,.pv-unit.dim span{color:var(--ink3)}
+.pv-ol{margin:0 0 8px;padding-left:20px;font-size:13px;line-height:1.5;color:var(--ink2)}

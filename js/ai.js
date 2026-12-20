@@ -144,12 +144,60 @@
       });
     });
 
+    /* A computer-run crew tells Command when its job is done, so Command has
+       something to announce and a company to give the next job to. */
+    function live() { return !BC.App || !BC.App.eng || BC.App.eng === eng; }
+    function crews(obj) {
+      return Object.keys(eng.units).map(function (k) { return eng.units[k]; }).filter(function (u) {
+        return self.runs(u.id) && u.status === 'working' && u.assignment &&
+               u.assignment.objective === obj && u.assignment.task !== 'quick hit';
+      });
+    }
+    BC.bus.on('benchReached', function (b) {
+      if (!live()) return;
+      var list;
+      if (b.id === 'allclear') {
+        list = crews('P/S');
+        if (!list.length) return;
+        self.later(2, function () {
+          eng.say(list[0].label, list[0].label + ' to Command, primary search is complete. ' +
+                  'We have an all clear. ' + list[0].label + ' is available.', 'unit');
+          list.forEach(function (u) { eng.release(u.id); });
+        });
+      }
+      if (b.id === 'knockdown') {
+        list = crews('F/C');
+        if (!list.length) return;
+        self.later(2, function () {
+          eng.say(list[0].label, list[0].label + ' to Command, the fire is knocked down. ' +
+                  'We are checking for extension.', 'unit');
+        });
+      }
+      if (b.id === 'control') {
+        list = crews('F/C');
+        if (!list.length) return;
+        self.later(2, function () {
+          eng.say(list[0].label, list[0].label + ' to Command, the fire is out, no extension found. ' +
+                  list[0].label + ' is available.', 'unit');
+          list.forEach(function (u) { eng.release(u.id); });
+        });
+      }
+    });
+    BC.bus.on('quickHitDone', function (d) {
+      if (!live() || !self.runs(d.unit.id)) return;
+      self.later(1, function () {
+        eng.say(d.unit.label, d.unit.label + ' to Command, quick hit is complete. The fire is ' +
+                'darkened down. ' + d.unit.label + ' is available.', 'unit');
+      });
+    });
+
     /* in position */
     BC.bus.on('inPosition', function (u) {
       if (!self.runs(u.id) || !u.assignment) return;
       self.later(1, function () {
         var a = u.assignment, line;
-        if (a.objective === 'F/C') line = u.label + ' to Command, we have water on the fire.';
+        if (a.task === 'quick hit') line = u.label + ' to Command, we are hitting it from the outside.';
+        else if (a.objective === 'F/C') line = u.label + ' to Command, we have water on the fire.';
         else if (a.objective === 'P/S') line = u.label + ' to Command, we are starting our primary.';
         else if (a.objective === 'W/S') line = u.label + ' to Command, we have a supply line established.';
         else if (a.objective === 'O/D') line = u.label + ' to Command, we are on deck on ' + a.location + '.';

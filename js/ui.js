@@ -132,9 +132,7 @@
 
   /* Which of the five pictures the fire is at right now. */
   UI.stageNow = function () {
-    var e = this.eng;
-    if (e.scn.stageBy === 'spread' && e.sceneStage) return e.sceneStage();
-    return STAGE_FOR[BC.clamp(this.shownLevel(), 0, 5)];
+    return this.eng.sceneStage();
   };
 
   /* The picture for this side at this moment, or null when there is none to
@@ -318,7 +316,6 @@
      ══════════════════════════════════════════════════════════════ */
   UI.renderActions = function () {
     var e = this.eng, body = $('#actBody');
-    body.innerHTML = '';
     $('#actTitle').textContent =
       this.role === 'proctor' ? 'Instructor controls'
       : this.role === 'command' ? 'Command'
@@ -327,6 +324,7 @@
 
     /* a phone in an instructor-led session: the cards, and nothing else */
     if (BC.Player && BC.Player.active()) { BC.Player.render(body); return; }
+    body.innerHTML = '';
     body.classList.remove('pv');
     if (BC.App && BC.App.fullTools && !e.ended) {
       var back = BC.el('button', 'link-btn', '‹ Back to the simple view');
