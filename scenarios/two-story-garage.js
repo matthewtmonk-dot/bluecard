@@ -15,7 +15,7 @@ BC.scenario({
          'floor. One occupant reported. Bravo side is fenced. Your 360 will not complete.',
 
   dispatch:
-    'Engine 14, Engine 12, Ladder 21, Engine 17, Battalion 10, Rescue 14 — respond to a ' +
+    '{E14}, {E91}, {L11}, {B10}, {R14}, {E12} — respond to a ' +
     'structure fire, 4218 Palm Grove Lane, cross of Palmetto. Caller advises heavy fire ' +
     'in the garage and reports one occupant may still be inside. Time out 14:31.',
 
@@ -161,81 +161,75 @@ BC.scenario({
      script     → timed or triggered lines this unit transmits               */
   units: [
     {
-      id: 'E14', label: 'Engine 14', type: 'engine', staffing: 3,
-      arriveSec: 0, role: 'First due', seat: true, isCommand: true,
+      id: 'E14', arriveSec: 0, role: 'First due', seat: true, isCommand: true,
       note: 'You are the first-arriving officer. You own the initial radio report, ' +
             'the 360 and follow-up, the assignments, and the transfer.'
     },
     {
-      id: 'E12', label: 'Engine 12', type: 'engine', staffing: 3,
-      arriveSec: 115, role: 'Second due', seat: true,
+      id: 'E91', arriveSec: 115, role: 'Second due', seat: true,
       script: [
-        { on: 'enroute', at: 25, text: 'Engine 12 is responding from quarters.' },
-        { on: 'arrive', text: 'Engine 12 is on the scene, Level One staging on Alpha. Engine 12 is available for assignment.' },
+        { on: 'enroute', at: 25, text: '{E91} is responding from quarters.' },
+        { on: 'arrive', text: '{E91} is on the scene, Level One staging on Alpha. {E91} is available for assignment.' },
         { on: 'idle', after: 90, once: true,
-          text: 'Engine 12 to Command, Engine 12 is still staged on Alpha and available.',
+          text: '{E91} to Command, {E91} is still staged on Alpha and available.',
           hint: 'A unit sitting with no assignment should say so. That is a resource determination failure on Command, not on you.' }
       ]
     },
     {
-      id: 'L21', label: 'Ladder 21', type: 'ladder', staffing: 4,
-      arriveSec: 165, role: 'Third due', seat: true,
+      id: 'L11', arriveSec: 165, role: 'Third due', seat: true,
       script: [
-        { on: 'arrive', text: 'Ladder 21 is on the scene, staged on Alpha behind Engine 12.' },
+        { on: 'arrive', text: '{L11} is on the scene, staged on Alpha behind {E91}.' },
         { on: 'assigned', objective: 'P/S', delay: 45,
-          text: 'Ladder 21 to Command, we are through the front door, making the stairs. Heavy smoke to the floor on the second floor.' }
+          text: '{L11} to Command, we are through the front door, making the stairs. Heavy smoke to the floor on the second floor.' }
       ]
     },
     {
-      id: 'E17', label: 'Engine 17', type: 'engine', staffing: 3,
-      arriveSec: 230, role: 'Fourth due', seat: false,
+      id: 'E12', arriveSec: 230, role: 'Fourth due', seat: false,
       script: [
-        { on: 'arrive', text: 'Engine 17 is on the scene, Level One staging on Alpha.' }
+        { on: 'arrive', text: '{E12} is on the scene, Level One staging on Alpha.' }
       ]
     },
     {
-      id: 'B10', label: 'Battalion 10', type: 'chief', staffing: 1,
-      arriveSec: 345, role: 'Battalion chief', seat: true, isChief: true,
+      id: 'B10', arriveSec: 345, role: 'Battalion chief', seat: true, isChief: true,
       note: 'You arrive last and take the transfer of command. The board says YOU drive ' +
             'the transfer: you assume command, you confirm the strategy, you make the ' +
             'resource call. The officer owes you a unit rundown and a CAN report.',
       script: [
-        { on: 'enroute', at: 120, text: 'Battalion 10 is responding, approximately six minutes out.' },
-        { on: 'arrive', text: 'Battalion 10 to Command, Battalion 10 is on the scene. Are you ready for a transfer of command?' }
+        { on: 'enroute', at: 120, text: '{B10} is responding, approximately six minutes out.' },
+        { on: 'arrive', text: '{B10} to Command, {B10} is on the scene. Are you ready for a transfer of command?' }
       ]
     },
     {
-      id: 'R14', label: 'Rescue 14', type: 'rescue', staffing: 2,
-      arriveSec: 190, role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: 'Rescue 14 on the scene, staging on Alpha.' }]
+      id: 'R14', arriveSec: 190, role: 'EMS', seat: false,
+      script: [{ on: 'arrive', text: '{R14} on the scene, staging on Alpha.' }]
     }
   ],
 
   /* ── Proctor injects ─────────────────────────────────────────────── */
   injects: [
     { id: 'i.attic',  label: 'Fire in the attic',
-      kind: 'priority', from: 'L21',
-      text: 'Priority traffic — Ladder 21 to Command. We have fire in the common attic running toward the Bravo side.',
+      kind: 'priority', from: 'L11',
+      text: 'Priority traffic — {L11} to Command. We have fire in the common attic running toward the Bravo side.',
       effect: { compartment: 'attic', level: 3 } },
     { id: 'i.victim', label: 'Victim located',
-      kind: 'priority', from: 'E12',
-      text: 'Priority traffic — Engine 12 to Command. We have one victim located, second floor, Bravo side bedroom. We are removing.',
+      kind: 'priority', from: 'E91',
+      text: 'Priority traffic — {E91} to Command. We have one victim located, second floor, Bravo side bedroom. We are removing.',
       effect: { findVictim: 'v1' } },
     { id: 'i.mayday', label: 'MAYDAY — firefighter down',
-      kind: 'mayday', from: 'L21',
-      text: 'Mayday, Mayday, Mayday. Ladder 21 Firefighter Reyes. I am through the floor at the Delta end of the second floor. I am by myself and I need a ladder to the Delta side window.',
+      kind: 'mayday', from: 'L11',
+      text: 'Mayday, Mayday, Mayday. {L11} Firefighter Reyes. I am through the floor at the Delta end of the second floor. I am by myself and I need a ladder to the Delta side window.',
       effect: { mayday: true } },
     { id: 'i.roof',   label: 'Roof going spongy',
-      kind: 'priority', from: 'L21',
-      text: 'Priority traffic — Ladder 21 to Command. The roof over the Delta half is spongy, we are coming off it.',
+      kind: 'priority', from: 'L11',
+      text: 'Priority traffic — {L11} to Command. The roof over the Delta half is spongy, we are coming off it.',
       effect: { compartment: 'attic', level: 4 } },
     { id: 'i.water',  label: 'Water supply problem',
       kind: 'unit', from: 'E14',
       text: 'Engine 14 to Command, we have a problem with the supply — the hydrant on Alpha is not producing. We are on tank water.',
       effect: { waterProblem: true } },
     { id: 'i.gas',    label: 'Gas meter burning',
-      kind: 'priority', from: 'E17',
-      text: 'Priority traffic — Engine 17 to Command. The gas meter on the Delta wall is burning off. We need the gas company.',
+      kind: 'priority', from: 'E12',
+      text: 'Priority traffic — {E12} to Command. The gas meter on the Delta wall is burning off. We need the gas company.',
       effect: {} },
     { id: 'i.collapse', label: 'Partial collapse',
       kind: 'priority', from: 'B10',

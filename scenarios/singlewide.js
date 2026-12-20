@@ -16,7 +16,7 @@ BC.scenario({
          'outside saying somebody is still in the back bedroom.',
 
   dispatch:
-    'Engine 14, Engine 12, Ladder 21, Battalion 10, Rescue 14 — structure fire, ' +
+    '{E14}, {E91}, {L11}, {B10}, {R14} — structure fire, ' +
     'Pine Haven Mobile Estates, Lot 12. Caller is outside, advises her husband may ' +
     'still be in the back bedroom. Time out 22:47.',
 
@@ -100,43 +100,43 @@ BC.scenario({
   ],
 
   units: [
-    { id: 'E14', label: 'Engine 14', type: 'engine', staffing: 3, arriveSec: 0,
+    { id: 'E14', arriveSec: 0,
       role: 'First due', seat: true, isCommand: true,
       note: 'Three people, a reported occupant and an exposure. Your plan has to be ' +
             'something three people can actually do, and it has to satisfy Two-In Two-Out.' },
-    { id: 'E12', label: 'Engine 12', type: 'engine', staffing: 3, arriveSec: 95,
+    { id: 'E91', arriveSec: 95,
       role: 'Second due', seat: true,
       script: [
-        { on: 'arrive', text: 'Engine 12 on the scene, Level One staging, available for assignment.' },
-        { on: 'idle', after: 75, once: true, text: 'Engine 12 to Command, still staged and available.' }
+        { on: 'arrive', text: '{E91} on the scene, Level One staging, available for assignment.' },
+        { on: 'idle', after: 75, once: true, text: '{E91} to Command, still staged and available.' }
       ] },
-    { id: 'L21', label: 'Ladder 21', type: 'ladder', staffing: 4, arriveSec: 145,
+    { id: 'L11', arriveSec: 145,
       role: 'Third due', seat: true,
-      script: [{ on: 'arrive', text: 'Ladder 21 on the scene, staged on Alpha.' }] },
-    { id: 'B10', label: 'Battalion 10', type: 'chief', staffing: 1, arriveSec: 300,
+      script: [{ on: 'arrive', text: '{L11} on the scene, staged on Alpha.' }] },
+    { id: 'B10', arriveSec: 300,
       role: 'Battalion chief', seat: true, isChief: true,
       note: 'You take the transfer. Verify the positions match the conditions before you accept it.',
       script: [
-        { on: 'enroute', at: 100, text: 'Battalion 10 responding, five minutes out.' },
-        { on: 'arrive', text: 'Battalion 10 to Command, on the scene. Are you ready for a transfer of command?' }
+        { on: 'enroute', at: 100, text: '{B10} responding, five minutes out.' },
+        { on: 'arrive', text: '{B10} to Command, on the scene. Are you ready for a transfer of command?' }
       ] },
-    { id: 'R14', label: 'Rescue 14', type: 'rescue', staffing: 2, arriveSec: 160,
+    { id: 'R14', arriveSec: 160,
       role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: 'Rescue 14 on the scene, staging on Alpha.' }] }
+      script: [{ on: 'arrive', text: '{R14} on the scene, staging on Alpha.' }] }
   ],
 
   injects: [
-    { id: 'i.victim', label: 'Victim located', kind: 'priority', from: 'E12',
-      text: 'Priority traffic — Engine 12 to Command. We have the victim, back bedroom Charlie end, we are removing him now.',
+    { id: 'i.victim', label: 'Victim located', kind: 'priority', from: 'E91',
+      text: 'Priority traffic — {E91} to Command. We have the victim, back bedroom Charlie end, we are removing him now.',
       effect: { findVictim: 'v1' } },
-    { id: 'i.exposure', label: 'Exposure ignites', kind: 'priority', from: 'L21',
-      text: 'Priority traffic — Ladder 21 to Command. The exposure on Delta has ignited at the eave.',
+    { id: 'i.exposure', label: 'Exposure ignites', kind: 'priority', from: 'L11',
+      text: 'Priority traffic — {L11} to Command. The exposure on Delta has ignited at the eave.',
       effect: { compartment: 'exposure', level: 3 } },
-    { id: 'i.collapse', label: 'Roof failing', kind: 'priority', from: 'L21',
+    { id: 'i.collapse', label: 'Roof failing', kind: 'priority', from: 'L11',
       text: 'Emergency traffic — the roof assembly is sagging over the centre of the unit.',
       effect: { compartment: 'hallway', level: 5 } },
     { id: 'i.mayday', label: 'MAYDAY — through the floor', kind: 'mayday', from: 'E14',
-      text: 'Mayday, Mayday, Mayday. Engine 14, Firefighter Boyd. I am in the hallway and I went through the floor to my waist. I am stuck and I need help.',
+      text: 'Mayday, Mayday, Mayday. {E14}, Firefighter Boyd. I am in the hallway and I went through the floor to my waist. I am stuck and I need help.',
       effect: { mayday: true } },
     { id: 'i.par', label: 'Request a PAR', kind: 'system', from: 'DISPATCH',
       text: 'Central to Command — standing by for a PAR.',

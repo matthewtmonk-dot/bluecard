@@ -6,6 +6,11 @@
   --blue:#2f6df6; --blue2:#1d4ed8; --blueGlow:rgba(47,109,246,.35);
   --red:#ef4444; --amber:#f59e0b; --green:#22c55e; --cyan:#22d3ee; --violet:#a78bfa;
   --r:14px; --rs:10px;
+  /* Bar heights live here so the panes' height arithmetic is in one place and
+     cannot drift out of step with the markup. --txbar is 0 on a desktop,
+     where the transmit controls sit inside the radio pane; on a phone they
+     are pinned to the bottom of the screen and it holds their height. */
+  --topbar:58px; --tabbar:43px; --txbar:0px;
   --shadow:0 10px 30px rgba(0,0,0,.45);
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -92,7 +97,7 @@ input,select{font:inherit}
 
 /* ───────── Play shell ───────── */
 .topbar{
-  height:58px;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  height:var(--topbar);display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:0 12px;background:rgba(10,17,31,.92);border-bottom:1px solid var(--line);
   backdrop-filter:blur(8px);position:sticky;top:0;z-index:30;
 }
@@ -112,7 +117,7 @@ input,select{font:inherit}
 .toggle-btn.off b{color:var(--ink3)}
 .pill{font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line2);letter-spacing:2px}
 
-.layout{display:grid;height:calc(100dvh - 58px);gap:1px;background:var(--line);
+.layout{display:grid;height:calc(100dvh - var(--topbar));gap:1px;background:var(--line);
   grid-template-columns:minmax(0,1.55fr) minmax(300px,.95fr) minmax(290px,.9fr);
   grid-template-rows:minmax(0,1fr) minmax(0,.85fr);
   grid-template-areas:"scene radio act" "board radio act";
@@ -177,7 +182,10 @@ input,select{font:inherit}
 .chip.ok{color:#bbf7d0;border-color:#166534;background:#06281a}
 
 /* ───────── Radio ───────── */
-.log{list-style:none;margin:0;padding:10px;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:7px;scroll-behavior:smooth}
+/* min-height:0 is the whole reason the transmit button was off-screen on a
+   phone: a flex child defaults to min-height:auto, so the log grew to fit the
+   traffic and pushed the controls below it out of the pane, which clips. */
+.log{list-style:none;margin:0;padding:10px;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:7px;scroll-behavior:smooth}
 .log li{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:9px;padding:8px 11px;font-size:13.3px;line-height:1.5;animation:slideIn .18s ease}
 @keyframes slideIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .log .lg-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:2px}
@@ -193,6 +201,8 @@ input,select{font:inherit}
 .log .lg-play{margin-top:5px;font-size:11px;padding:3px 9px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);display:inline-flex;gap:5px;align-items:center}
 .log .lg-play:hover{border-color:var(--blue)}
 .log .lg-play.playing{border-color:var(--green);color:#bbf7d0}
+.log .lg-play.gone{opacity:.5;cursor:default;font-style:italic}
+.log li.on-air{border-color:var(--green);box-shadow:0 0 0 1px var(--green) inset}
 
 .ptt-wrap{border-top:1px solid var(--line);background:var(--bg2);padding:11px;display:flex;gap:11px;align-items:center;flex:0 0 auto}
 .ptt{
@@ -205,13 +215,14 @@ input,select{font:inherit}
 .ptt:active,.ptt.live{transform:scale(.95);background:radial-gradient(circle at 35% 30%,#ff5c5c,#a81515);border-color:#ff8080;box-shadow:0 0 0 8px rgba(239,68,68,.18)}
 .ptt.live .ptt-ring{position:absolute;inset:-7px;border-radius:50%;border:2px solid var(--red);animation:pulse 1s infinite}
 @keyframes pulse{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.2)}}
+.ptt-short{display:none}
 .ptt-side{flex:1;min-width:0}
 .text-tx{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:9px;padding:11px 12px;color:var(--ink);font-size:13.5px}
 .text-tx:focus{outline:2px solid var(--blue);border-color:transparent}
 .ptt-hint{font-size:11px;color:var(--ink3);margin-top:6px;line-height:1.4}
 
 /* ───────── Actions ───────── */
-.act-body{flex:1;overflow-y:auto;padding:11px;display:flex;flex-direction:column;gap:11px}
+.act-body{flex:1;min-height:0;overflow-y:auto;padding:11px;display:flex;flex-direction:column;gap:11px}
 .block{background:var(--panel);border:1px solid var(--line);border-radius:var(--rs);padding:12px}
 .block h4{margin:0 0 9px;font-size:11.5px;text-transform:uppercase;letter-spacing:.8px;color:var(--ink2);display:flex;justify-content:space-between;align-items:center;gap:8px}
 .block h4 .tagnum{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:2px 7px;font-size:10px;color:var(--ink3)}
@@ -236,6 +247,8 @@ input,select{font:inherit}
 .script-card .sc-lead{font-size:10.5px;text-transform:uppercase;letter-spacing:.7px;color:var(--amber);font-weight:700;margin-bottom:5px}
 .script-card .sc-txt{font-size:13.6px;line-height:1.55;font-style:italic}
 .script-card.pending{border-left-color:var(--green);animation:glow 1.6s ease-in-out infinite}
+.script-card.due{border-left-color:var(--cyan);animation:glow 1.6s ease-in-out infinite}
+.script-card .sc-hint{margin-top:7px;font-size:11.5px;line-height:1.5;color:var(--ink3);font-style:normal}
 @keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}50%{box-shadow:0 0 0 4px rgba(34,197,94,.13)}}
 .benchmarks{display:grid;gap:5px}
 .bm{display:flex;justify-content:space-between;gap:8px;font-size:12.3px;padding:6px 9px;border-radius:7px;background:var(--bg2);border:1px solid var(--line)}
@@ -284,28 +297,91 @@ input,select{font:inherit}
 .toast{background:rgba(17,27,46,.97);border:1px solid var(--line2);border-left:3px solid var(--blue);border-radius:10px;padding:11px 15px;font-size:13.3px;box-shadow:var(--shadow);animation:slideIn .2s ease;line-height:1.45}
 .toast.warn{border-left-color:var(--amber)} .toast.bad{border-left-color:var(--red)} .toast.good{border-left-color:var(--green)}
 
-/* ───────── Responsive ───────── */
+/* ═══════════════ Responsive ═══════════════
+   Three shapes, and the breakpoint is NOT width alone. A phone held
+   landscape is wide but only ~390–430px tall, which is far too short for the
+   desktop grid — that is why "I still can't see everything" in landscape.
+   Any viewport that is narrow OR short gets the one-pane-at-a-time layout. */
 .only-narrow{display:none}
-.tabbar{display:none;gap:0;background:var(--bg2);border-bottom:1px solid var(--line);position:sticky;top:58px;z-index:25}
-.tabbar button{flex:1;padding:11px 4px;font-size:12.5px;font-weight:700;color:var(--ink3);border-bottom:2px solid transparent}
+.tabbar{display:none;gap:0;background:var(--bg2);border-bottom:1px solid var(--line);z-index:25;height:var(--tabbar);flex:0 0 auto}
+.tabbar button{flex:1;padding:0 4px;font-size:12.5px;font-weight:700;color:var(--ink3);border-bottom:2px solid transparent}
 .tabbar button.active{color:var(--ink);border-bottom-color:var(--blue)}
 
-@media(max-width:1180px){
+/* two columns before we give up on side-by-side */
+@media(min-width:861px) and (max-width:1180px) and (min-height:561px){
   .layout{grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr);
     grid-template-rows:minmax(0,1.1fr) minmax(0,1fr);
     grid-template-areas:"scene radio" "board act";}
 }
-@media(max-width:860px){
+
+/* ───── one pane at a time: phones, and anything short ───── */
+@media(max-width:860px),(max-height:560px){
+  :root{ --topbar:50px; --tabbar:40px;
+         --txbar:calc(88px + env(safe-area-inset-bottom)); }
+
   .only-narrow{display:flex}
   .tabbar{display:flex}
-  .layout{display:block;height:calc(100dvh - 58px - 43px);overflow:hidden}
+  .layout{display:block;overflow:hidden;
+    height:calc(100dvh - var(--topbar) - var(--tabbar) - var(--txbar));}
   .pane{display:none;height:100%}
   .pane.show{display:flex}
-  .ptt{width:74px;height:74px;flex-basis:74px}
-  .topbar{padding:0 9px}
+
+  .topbar{padding:0 8px}
   .tb-id span{display:none}
-  .clock{font-size:19px}
+  .tb-id strong{font-size:14px}
+  .clock{font-size:18px}
+  .clock-sub{font-size:9.5px}
+  .icon-btn{width:34px;height:34px;font-size:16px}
+
+  /* The transmit controls are lifted out of the radio pane by app.js and
+     pinned here, so you can key up while looking at the scene, the board or
+     your assignment — not only while the radio tab happens to be open. */
+  #play.narrow .ptt-wrap{
+    position:fixed;left:0;right:0;bottom:0;z-index:40;
+    height:var(--txbar);align-items:center;gap:10px;
+    padding:9px 11px calc(9px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line2);background:rgba(17,27,46,.98);
+    backdrop-filter:blur(8px);
+  }
+  #play.narrow .ptt{width:66px;height:66px;flex:0 0 66px;font-size:9.5px;padding:6px}
+  #play.narrow .text-tx{padding:9px 11px;font-size:13px}
+  #play.narrow .ptt-hint{margin-top:4px;font-size:10.5px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+  /* give the scene and the board back the space the chrome was taking */
+  .scene-head{padding:6px 8px;gap:7px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .scene-head::-webkit-scrollbar{display:none}
+  .side-tabs{flex-wrap:nowrap}
+  .side-tab{padding:5px 10px;font-size:11.5px;white-space:nowrap}
+  .scene-meta{display:none}
+  .scene-foot{padding:7px 9px;min-height:38px;gap:5px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .scene-foot::-webkit-scrollbar{display:none}
+  .pane-title{padding:7px 11px}
+  .board-status{padding:6px 9px;min-height:34px}
+  .legend{display:none}
+  .act-body{padding:9px;gap:9px}
 }
+
+/* ───── landscape phone: height is the scarce thing ───── */
+@media(max-height:460px) and (orientation:landscape){
+  :root{ --topbar:44px; --tabbar:34px;
+         --txbar:calc(62px + env(safe-area-inset-bottom)); }
+  .clock{font-size:16px}
+  .clock-sub{display:none}
+  .tabbar button{font-size:11.5px}
+  #play.narrow .ptt-wrap{padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+  /* at this size the full label will not fit legibly, so use the short one */
+  #play.narrow .ptt{width:52px;height:52px;flex:0 0 52px;font-size:11px;padding:2px;letter-spacing:.6px}
+  #play.narrow .ptt-label{display:none}
+  #play.narrow .ptt-short{display:block}
+  /* the written description must not swallow the photograph */
+  .scene-note{font-size:11.5px;max-height:38%;overflow-y:auto;padding:7px 9px}
+  #play.narrow .ptt-hint{display:none}       /* the hint is in the radio tab */
+  #play.narrow .text-tx{padding:7px 10px}
+  .scene-foot{display:none}                  /* chips move to the board tab */
+  .log li{font-size:12.6px;padding:7px 9px}
+}
+
 @media(max-width:420px){
   .toggle-btn{padding:7px 9px;font-size:11.5px}
   .inject-grid{grid-template-columns:1fr}

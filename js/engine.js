@@ -23,6 +23,9 @@
 
     this.units = {};
     scn.units.forEach(function (u) {
+      /* label / type / staffing live in scenarios/apparatus.js, so a unit is
+         renamed in one place and every scenario follows. */
+      if (BC.applyApparatus) BC.applyApparatus(u);
       self.units[u.id] = {
         id: u.id, label: u.label, type: u.type, role: u.role,
         staffing: u.staffing, arriveSec: u.arriveSec,
@@ -36,6 +39,7 @@
         idleSince: null,
         seatBy: null,                    // display name of the human in this seat
         scriptDone: {},
+        due: [],                         // script lines waiting to be said
         par: null
       };
     });
@@ -82,6 +86,9 @@
 
   /* ── logging ─────────────────────────────────────────────────── */
   Engine.prototype.say = function (from, text, kind, extra) {
+    /* {E91} in a script line becomes "Engine 91" here, so scenario text never
+       hard-codes a unit name. Every line of traffic passes through say(). */
+    if (BC.fillUnits) { from = BC.fillUnits(from); text = BC.fillUnits(text); }
     var e = {
       n: ++this.seq, t: this.clock, from: from, text: text,
       kind: kind || 'unit', at: Date.now()
@@ -396,9 +403,27 @@
             u.workingSince != null && self.clock - u.workingSince >= (line.delay || 30)) fire = true;
         if (!fire) return;
         u.scriptDone[key] = true;
+        /* Hold the line on the unit as well as announcing it. A seat run by
+           the computer transmits it on a delay; a seat with a person in it
+           needs to SEE the line, which is the whole point of giving everybody
+           but Command a script. */
+        u.due.push({ key: key, text: BC.fillUnits(line.text),
+                     kind: line.kind || 'unit', hint: line.hint || '' });
         BC.bus.emit('scriptDue', { unit: u, line: line, key: key });
       });
     });
+  };
+
+  /* Transmit a line that was waiting on a unit. Used by the person in that
+     seat (a button) and by the computer when it runs the seat. */
+  Engine.prototype.transmitDue = function (unitId, key) {
+    var u = this.units[unitId];
+    if (!u) return null;
+    var i = -1;
+    for (var k = 0; k < u.due.length; k++) if (u.due[k].key === key) { i = k; break; }
+    if (i < 0) return null;
+    var line = u.due.splice(i, 1)[0];
+    return this.say(u.label, line.text, line.kind);
   };
 
   /* ── the Order Model ─────────────────────────────────────────── */

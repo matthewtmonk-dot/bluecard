@@ -129,7 +129,15 @@
 
   /* ── registry ─────────────────────────────────────────────────────── */
   BC.SCENARIOS = [];
-  BC.scenario = function (def) { BC.SCENARIOS.push(def); return def; };
+  BC.scenario = function (def) {
+    /* Fill each unit's name, type and staffing from scenarios/apparatus.js the
+       moment the scenario loads, so the lobby seat list and the roster read
+       the same roster the engine will. */
+    if (BC.applyApparatus && def.units) def.units.forEach(BC.applyApparatus);
+    if (BC.fillUnits && def.dispatch) def.dispatch = BC.fillUnits(def.dispatch);
+    BC.SCENARIOS.push(def);
+    return def;
+  };
   BC.getScenario = function (id) {
     return BC.SCENARIOS.filter(function (s) { return s.id === id; })[0] || BC.SCENARIOS[0];
   };

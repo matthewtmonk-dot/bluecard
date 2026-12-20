@@ -87,7 +87,12 @@
     /* scripted lines */
     BC.bus.on('scriptDue', function (d) {
       if (!self.runs(d.unit.id)) return;
-      eng.say(d.unit.label, d.line.text, d.line.kind || 'unit');
+      /* Go through transmitDue so the line is taken off the unit's pending
+         list; otherwise it would also sit in the seat pane waiting to be
+         read by a person who isn't there. */
+      self.later(1 + Math.floor(Math.random() * 3), function () {
+        eng.transmitDue(d.unit.id, d.key);
+      });
     });
 
     /* a crew that finds somebody says so — this is the moment the

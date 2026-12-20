@@ -16,6 +16,14 @@
     seats: {}            // unitId -> display name (host's record)
   };
 
+  /* The SAME rule the stylesheet uses. A phone in landscape is wide but short,
+     so width alone is the wrong test — that is what made landscape unusable. */
+  var NARROW = '(max-width:860px),(max-height:560px)';
+  App.isNarrow = function () {
+    return window.matchMedia ? window.matchMedia(NARROW).matches
+                             : window.innerWidth <= 860;
+  };
+
   /* ═══════════════ LOBBY ═══════════════ */
   App.boot = function () {
     BC.Radio.initVoice();
@@ -23,6 +31,23 @@
     BC.Board.init($('#plan'));
     this.meId = BC.uid();
     this.myName = BC.store.get('name', '');
+    BC.Radio.meId = this.meId;
+
+    /* Audio needs one user gesture before a browser will let it play. The
+       first tap on the page is that gesture, so incoming traffic is audible
+       from the start instead of silently refused. */
+    var unlock = function () {
+      BC.Radio.unlock();
+      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('keydown', unlock);
+    };
+    document.addEventListener('pointerdown', unlock);
+    document.addEventListener('keydown', unlock);
+
+    BC.bus.on('audioBlocked', function () {
+      BC.toast('Your browser is holding back audio. Tap anywhere once, ' +
+               'then transmissions will play as they come in.', 'warn');
+    });
 
     var self = this;
     BC.$$('.mode-card').forEach(function (c) {
@@ -268,7 +293,7 @@
       if (this.eng.log.some(function (l) { return l.n === m.entry.n; })) return;
       this.eng.log.push(m.entry);
       BC.UI.addLog(m.entry);
-      if (!m.entry.clip) BC.Radio.speak(m.entry.text);
+      this.hearEntry(m.entry);
       return;
     }
     if (m.type === 'seatOk' && m.to === this.meId) {
@@ -282,8 +307,31 @@
     }
   };
 
+  /* What a new log entry sounds like on THIS device. Voice clips play
+     themselves, in order, one at a time; text is read aloud by the synthetic
+     voice when that is switched on. A clip we recorded ourselves is skipped —
+     we already heard it when we said it. */
+  App.hearEntry = function (entry) {
+    if (!entry) return;
+    if (!entry.clip) { BC.Radio.speak(entry.text); return; }
+    if (BC.Radio.isMine(entry.clip)) return;
+    if (BC.Radio.store(entry.n, entry.clip)) BC.Radio.enqueue(entry.n);
+  };
+
   App.pushFull = function () {
-    BC.Net.toAll({ type: 'full', snap: this.eng.snapshot(), log: this.eng.log.slice(-120) });
+    /* The catch-up snapshot carries the transcript but NOT the recorded audio.
+       A dozen clips of base64 would blow past the broker's message size and
+       the whole snapshot would be dropped, which is worse than a late joiner
+       missing audio from before they arrived. The play button on those lines
+       says the audio was not captured here. */
+    var log = this.eng.log.slice(-120).map(function (l) {
+      if (!l.clip || !l.clip.b64) return l;
+      var copy = {}, k;
+      for (k in l) copy[k] = l[k];
+      copy.clip = { dur: l.clip.dur, mime: l.clip.mime, src: l.clip.src, gone: true };
+      return copy;
+    });
+    BC.Net.toAll({ type: 'full', snap: this.eng.snapshot(), log: log });
   };
   App.broadcastState = function () {
     if (!this.isHost || !BC.Net.mqtt) return;
@@ -325,8 +373,12 @@
 
   /* ═══════════════ ACTIONS ═══════════════ */
   App.dispatch = function (action) {
-    if (this.isHost) this.apply(action, this.meId);
-    else BC.Net.toHost({ type: 'act', action: action, src: this.meId });
+    if (this.isHost) { this.apply(action, this.meId); return; }
+    if (!BC.Net.toHost({ type: 'act', action: action, src: this.meId })) {
+      BC.toast(action.kind === 'voice'
+        ? 'That transmission was too long to send. Keep it under about twenty seconds.'
+        : 'That did not reach the proctor — check the connection badge.', 'bad');
+    }
   };
 
   App.apply = function (a, src) {
@@ -342,7 +394,7 @@
 
       case 'irr':
         e.submitIRR(Object.assign({ by: who }, a.irr));
-        e.say(e.units[who] ? e.units[who].label : 'Engine 14', a.text, 'command');
+        e.say(e.units[who] ? e.units[who].label : BC.unitLabel('E14'), a.text, 'command');
         e.say('DISPATCH', 'Central copies ' + (e.command.name || 'Command') + ' at ' +
               BC.fmtClock(e.clock) + '.', 'dispatch');
         break;
@@ -415,7 +467,7 @@
         break;
 
       case 'chiefConfirm':
-        e.say(e.units[who] ? e.units[who].label : 'Battalion 10',
+        e.say(e.units[who] ? e.units[who].label : BC.unitLabel('B10'),
           'We remain ' + (e.command.strategy || 'offensive').toLowerCase() +
           '. Continue all units, no additional alarm at this time.', 'command');
         break;
@@ -436,8 +488,15 @@
         break;
 
       case 'voice':
+        /* src rides along so each device can tell its own transmission from
+           everybody else's and not replay it at the person who sent it. */
+        if (a.clip) a.clip.src = src;
         e.say(a.from || (e.units[who] ? e.units[who].label : cname),
               a.text || null, a.logKind || 'unit', { clip: a.clip });
+        break;
+
+      case 'script':
+        e.transmitDue(a.unitId || who, a.key);
         break;
 
       case 'prompt':
@@ -506,6 +565,7 @@
     BC.UI.side = 'A'; BC.UI.viewed = { A: true };
 
     this.wirePlay();
+    BC.UI.wireAir();
     BC.UI.rebuildLog();
     this.redraw();
     setTimeout(function () { BC.FX.size(); BC.UI.renderScene(); }, 80);
@@ -522,8 +582,11 @@
     BC.bus.on('log', function (entry) {
       if (!self.isHost) return;
       BC.UI.addLog(entry);
-      if (!entry.clip) BC.Radio.speak(entry.text);
-      BC.Net.toAll({ type: 'log', entry: entry });
+      self.hearEntry(entry);
+      if (!BC.Net.toAll({ type: 'log', entry: entry }) && entry.clip) {
+        BC.toast('That transmission was too long to send to the other devices. ' +
+                 'Keep them under about twenty seconds.', 'warn');
+      }
     });
     BC.bus.on('tick', function () { BC.UI.refresh(); });
     BC.bus.on('note', function (n) { BC.toast(n.text, n.tone === 'bad' ? 'bad'
@@ -595,7 +658,38 @@
         if (b.dataset.tab === 'scene') setTimeout(function () { BC.FX.size(); }, 50);
       };
     });
-    if (window.innerWidth <= 860) BC.$$('#tabbar button')[0].click();
+    /* On a phone the transmit controls are lifted out of the radio pane and
+       pinned to the bottom of the screen, so you can key up from any tab.
+       A fixed element inside a hidden pane would be hidden too, which is why
+       the node is actually moved rather than just restyled. */
+    var play = $('#play'), ptw = $('#pttWrap'), radioPane = $('.pane-radio');
+    App.placeTx = function () {
+      var narrow = self.isNarrow();
+      play.classList.toggle('narrow', narrow);
+      if (narrow) {
+        if (ptw.parentNode !== play) play.appendChild(ptw);
+        if (!$('#tabbar button.active')) BC.$$('#tabbar button')[0].click();
+        else {
+          /* keep exactly one pane shown after a rotate */
+          var cur = $('#tabbar button.active').dataset.tab;
+          BC.$$('.pane').forEach(function (p) {
+            p.classList.toggle('show', p.dataset.pane === cur);
+          });
+        }
+      } else {
+        if (ptw.parentNode !== radioPane) radioPane.appendChild(ptw);
+        BC.$$('.pane').forEach(function (p) { p.classList.remove('show'); });
+      }
+    };
+    App.placeTx();
+    if (window.matchMedia) {
+      try {
+        window.matchMedia(NARROW).addEventListener('change', function () {
+          App.placeTx();
+          setTimeout(function () { BC.FX.size(); BC.UI.renderScene(); }, 120);
+        });
+      } catch (e) { /* older Safari: the resize handler below covers it */ }
+    }
 
     /* push to talk */
     var ptt = $('#pttBtn'), hint = $('#pttHint');
@@ -647,7 +741,10 @@
 
     window.addEventListener('resize', function () {
       clearTimeout(self.rsz);
-      self.rsz = setTimeout(function () { BC.FX.size(); BC.UI.renderScene(); }, 180);
+      self.rsz = setTimeout(function () {
+        if (App.placeTx) App.placeTx();
+        BC.FX.size(); BC.UI.renderScene();
+      }, 180);
     });
   };
 

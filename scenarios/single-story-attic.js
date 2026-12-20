@@ -11,7 +11,7 @@ BC.scenario({
          'running the common attic. No occupant reported. The attic is the whole problem.',
 
   dispatch:
-    'Engine 14, Engine 12, Ladder 21, Engine 17, Battalion 10, Rescue 14 — structure fire, ' +
+    '{E14}, {E91}, {L11}, {B10}, {R14}, {E12} — structure fire, ' +
     '1420 Seaside Drive, cross of Halifax. Multiple callers reporting smoke and flames from ' +
     'the roof. No report of anyone trapped. Time out 09:12.',
 
@@ -94,48 +94,48 @@ BC.scenario({
   ],
 
   units: [
-    { id: 'E14', label: 'Engine 14', type: 'engine', staffing: 3, arriveSec: 0,
+    { id: 'E14', arriveSec: 0,
       role: 'First due', seat: true, isCommand: true,
       note: 'First-arriving officer. The attic is the story here — say it in the follow-up.' },
-    { id: 'E12', label: 'Engine 12', type: 'engine', staffing: 3, arriveSec: 100,
+    { id: 'E91', arriveSec: 100,
       role: 'Second due', seat: true,
       script: [
-        { on: 'arrive', text: 'Engine 12 is on the scene, Level One staging on Alpha, available for assignment.' },
-        { on: 'idle', after: 90, once: true, text: 'Engine 12 to Command, still staged and available.' }
+        { on: 'arrive', text: '{E91} is on the scene, Level One staging on Alpha, available for assignment.' },
+        { on: 'idle', after: 90, once: true, text: '{E91} to Command, still staged and available.' }
       ] },
-    { id: 'L21', label: 'Ladder 21', type: 'ladder', staffing: 4, arriveSec: 150,
+    { id: 'L11', arriveSec: 150,
       role: 'Third due', seat: true,
-      script: [{ on: 'arrive', text: 'Ladder 21 on the scene, staged on Alpha.' }] },
-    { id: 'E17', label: 'Engine 17', type: 'engine', staffing: 3, arriveSec: 215,
+      script: [{ on: 'arrive', text: '{L11} on the scene, staged on Alpha.' }] },
+    { id: 'E12', arriveSec: 215,
       role: 'Fourth due', seat: false,
-      script: [{ on: 'arrive', text: 'Engine 17 on the scene, Level One staging.' }] },
-    { id: 'B10', label: 'Battalion 10', type: 'chief', staffing: 1, arriveSec: 320,
+      script: [{ on: 'arrive', text: '{E12} on the scene, Level One staging.' }] },
+    { id: 'B10', arriveSec: 320,
       role: 'Battalion chief', seat: true, isChief: true,
       note: 'You take the transfer. You own assume / confirm strategy / resource determination.',
       script: [
-        { on: 'enroute', at: 110, text: 'Battalion 10 responding, about five minutes out.' },
-        { on: 'arrive', text: 'Battalion 10 to Command, on the scene. Are you ready for a transfer of command?' }
+        { on: 'enroute', at: 110, text: '{B10} responding, about five minutes out.' },
+        { on: 'arrive', text: '{B10} to Command, on the scene. Are you ready for a transfer of command?' }
       ] },
-    { id: 'R14', label: 'Rescue 14', type: 'rescue', staffing: 2, arriveSec: 175,
+    { id: 'R14', arriveSec: 175,
       role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: 'Rescue 14 on the scene, staging on Alpha.' }] }
+      script: [{ on: 'arrive', text: '{R14} on the scene, staging on Alpha.' }] }
   ],
 
   injects: [
-    { id: 'i.attic', label: 'Attic running to Bravo', kind: 'priority', from: 'L21',
-      text: 'Priority traffic — Ladder 21 to Command. Fire is running the attic past the halfway point toward Bravo.',
+    { id: 'i.attic', label: 'Attic running to Bravo', kind: 'priority', from: 'L11',
+      text: 'Priority traffic — {L11} to Command. Fire is running the attic past the halfway point toward Bravo.',
       effect: { compartment: 'attic', level: 4 } },
-    { id: 'i.ceiling', label: 'Ceiling comes down', kind: 'priority', from: 'E12',
-      text: 'Priority traffic — Engine 12 to Command. We just had the ceiling come down in the hallway. We are backing out to the door.',
+    { id: 'i.ceiling', label: 'Ceiling comes down', kind: 'priority', from: 'E91',
+      text: 'Priority traffic — {E91} to Command. We just had the ceiling come down in the hallway. We are backing out to the door.',
       effect: { compartment: 'interior', level: 3 } },
-    { id: 'i.victim', label: 'Victim located', kind: 'priority', from: 'L21',
-      text: 'Priority traffic — Ladder 21 to Command. We have one victim, first floor, back bedroom on the Charlie side. We are removing.',
+    { id: 'i.victim', label: 'Victim located', kind: 'priority', from: 'L11',
+      text: 'Priority traffic — {L11} to Command. We have one victim, first floor, back bedroom on the Charlie side. We are removing.',
       effect: { findVictim: 'v1' } },
-    { id: 'i.mayday', label: 'MAYDAY — caught in collapse', kind: 'mayday', from: 'E12',
-      text: 'Mayday, Mayday, Mayday. Engine 12, Firefighter Doyle. I am in the hallway off the living room, I am pinned under ceiling material and I need help getting out.',
+    { id: 'i.mayday', label: 'MAYDAY — caught in collapse', kind: 'mayday', from: 'E91',
+      text: 'Mayday, Mayday, Mayday. {E91}, Firefighter Doyle. I am in the hallway off the living room, I am pinned under ceiling material and I need help getting out.',
       effect: { mayday: true } },
-    { id: 'i.power', label: 'Service drop down', kind: 'priority', from: 'E17',
-      text: 'Priority traffic — Engine 17 to Command. The service drop on the Delta side is down and energized. Keep everybody off the Delta/Charlie corner.',
+    { id: 'i.power', label: 'Service drop down', kind: 'priority', from: 'E12',
+      text: 'Priority traffic — {E12} to Command. The service drop on the Delta side is down and energized. Keep everybody off the Delta/Charlie corner.',
       effect: {} },
     { id: 'i.par', label: 'Request a PAR', kind: 'system', from: 'DISPATCH',
       text: 'Central to Command — twenty minute mark, standing by for a PAR.',

@@ -127,7 +127,8 @@
   };
 
   UI.photoFor = function (v, lvl) {
-    var sm = window.innerWidth < 860;
+    /* the small image ladder is for phones — same test as the layout */
+    var sm = BC.App && BC.App.isNarrow ? BC.App.isNarrow() : window.innerWidth < 860;
     if (v.stages) {
       return v.stages + '-s' + STAGE_FOR[BC.clamp(lvl, 0, 5)] +
              (sm ? '-sm' : '') + '.jpg';
@@ -241,17 +242,42 @@
       li.appendChild(ph);
     }
     if (entry.clip) {
-      BC.Radio.store(entry.n, entry.clip);
-      var b = BC.el('button', 'lg-play', '▶ ' + (entry.clip.dur || '?') + 's');
-      b.onclick = function () {
-        b.classList.add('playing');
-        BC.Radio.play(entry.n).then(function () { b.classList.remove('playing'); });
-      };
+      var playable = BC.Radio.store(entry.n, entry.clip);
+      var secs = entry.clip.dur ? entry.clip.dur + 's' : '';
+      var b = BC.el('button', 'lg-play', playable ? '▶ ' + secs
+                                                  : '⃠ audio not captured here');
+      if (!playable) {
+        b.classList.add('gone');
+        b.title = 'This was transmitted before you joined, so the audio was ' +
+                  'not sent to this device. The proctor still has it.';
+      } else {
+        b.onclick = function () {
+          b.classList.add('playing');
+          BC.Radio.play(entry.n).then(function () { b.classList.remove('playing'); });
+        };
+        li.dataset.seq = entry.n;     /* UI.wireAir() lights it while it plays */
+      }
       li.appendChild(b);
     }
     ol.appendChild(li);
     ol.scrollTop = ol.scrollHeight;
-    if (BC.Radio.clips[entry.n]) $('#btnReplayAll').hidden = false;
+    var any = Object.keys(BC.Radio.clips).some(function (k) {
+      return BC.Radio.clips[k] && BC.Radio.clips[k].url && !BC.Radio.clips[k].gone;
+    });
+    if (any) $('#btnReplayAll').hidden = false;
+  };
+
+  /* One pair of listeners for the whole channel. Registering them per log row
+     would add two more every time the transcript was rebuilt. */
+  UI.wireAir = function () {
+    if (this.airWired) return;
+    this.airWired = true;
+    var mark = function (n, on) {
+      var row = document.querySelector('#log li[data-seq="' + n + '"]');
+      if (row) row.classList.toggle('on-air', on);
+    };
+    BC.bus.on('clipStart', function (n) { mark(n, true); });
+    BC.bus.on('clipEnd', function (n) { mark(n, false); });
   };
 
   UI.rebuildLog = function () {
@@ -729,6 +755,24 @@
   UI.renderUnit = function (body) {
     var e = this.eng, self = this, u = e.units[this.unitId];
     if (!u) { body.innerHTML = '<div class="empty-note">No seat.</div>'; return; }
+
+    /* lines this seat is scripted to transmit, waiting to be read */
+    if (u.due && u.due.length) {
+      var sb = block(body, 'Your line — transmit it', 'read it out');
+      u.due.forEach(function (line) {
+        var card = BC.el('div', 'script-card due');
+        card.innerHTML = '<div class="sc-lead">Read this on the radio</div>' +
+          '<div class="sc-txt">' + esc(line.text) + '</div>' +
+          (line.hint && e.promptLevel === 'coach'
+            ? '<div class="sc-hint">' + esc(line.hint) + '</div>' : '');
+        sb.appendChild(card);
+        var go = BC.el('button', 'full-btn blue', 'Transmit this');
+        go.onclick = function () {
+          self.sendFn({ kind: 'script', unitId: u.id, key: line.key });
+        };
+        sb.appendChild(go);
+      });
+    }
 
     if (u.status === 'responding') {
       var w = block(body, 'Responding');

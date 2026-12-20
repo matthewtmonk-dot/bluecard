@@ -164,11 +164,64 @@ listening.
 
 ## Push-to-talk is optional
 
-Hold the blue button to talk. Audio goes to every device and the proctor gets a
-timestamped list of clips to replay — tap any line in the log, or **Replay all**.
+Hold the button to talk. When you let go, the transmission **plays out loud on
+every other device by itself**, the way a radio does — you do not have to go and
+press anything. Clips play one at a time in the order they were sent, so two
+people keying up at once do not talk over each other. You never hear your own
+transmission played back at you.
+
+The proctor also gets a timestamped list to replay afterwards: tap any line in
+the log, or **Replay all**.
+
+On a phone the transmit bar is **pinned to the bottom of the screen on every
+tab**, so you can key up while looking at the scene, the board or your
+assignment — not only while the radio tab is open.
+
+Two things worth knowing:
+
+- Keep a transmission under about twenty seconds. Longer than that and it is
+  too big for the free relay to carry; the app will tell you rather than
+  dropping it silently.
+- Somebody joining late gets the written transcript of what they missed, but
+  not the audio from before they arrived — those lines say so. The proctor's
+  device still has all of it.
 
 If you are using real radios, ignore the button entirely. Nothing depends on it.
 If a phone refuses microphone access, that person can still type.
+
+---
+
+## Changing the apparatus
+
+Unit names live in **one file**: `scenarios/apparatus.js`. Change a name there
+and it changes in every scenario, every scripted line, every inject and the
+seat list at once.
+
+```js
+E14: { label: 'Engine 14',    type: 'engine', staffing: 3 },
+E91: { label: 'Engine 91',    type: 'engine', staffing: 3, mutualAid: true },
+L11: { label: 'Ladder 11',    type: 'ladder', staffing: 4 },
+B10: { label: 'Battalion 10', type: 'chief',  staffing: 1 },
+E12: { label: 'Engine 12',    type: 'engine', staffing: 3 },
+R14: { label: 'Rescue 14',    type: 'rescue', staffing: 2 },
+```
+
+Scenario text never spells a unit name out. It writes the id in braces:
+
+```js
+{ on: 'arrive', text: '{E91} is on the scene, Level One staging on Alpha.' }
+```
+
+which is spoken as *"Engine 91 is on the scene, Level One staging on Alpha."*
+
+The **order of arrival** is per scenario, not here — each scenario gives each
+unit an `arriveSec`. As shipped: Engine 14 first due, then Engine 91, Ladder 11,
+Rescue 14, Engine 12, and Battalion 10 last for the transfer of command.
+
+> **Check this against your own run cards before you use it to grade anyone.**
+> The response order above came from one conversation, not from a dispatch
+> document. **Rescue 14 in particular has not been confirmed** — it is in there
+> as the station-14 EMS unit, and if that is wrong, change or delete it.
 
 ---
 
@@ -273,6 +326,7 @@ js/firefx.js            animated smoke and flame over the photos
 js/net.js               multiplayer (MQTT over WebSocket, no server)
 js/ui.js                everything drawn during an exercise
 js/app.js               lobby, seating, the action loop
+scenarios/apparatus.js  THE UNIT ROSTER — change apparatus names here
 scenarios/*.js          the three scenarios — edit these
 img/*.jpg               fireground photographs
 serve.py                local network server, no dependencies

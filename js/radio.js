@@ -89,8 +89,11 @@
     var fr = new FileReader();
     fr.onload = function () {
       var b64 = String(fr.result).split(',')[1];
-      var clip = { b64: b64, mime: blob.type, dur: Math.round(dur * 10) / 10,
-                   url: URL.createObjectURL(blob) };
+      /* No blob: url here. A blob url only resolves in the document that made
+         it, so putting one on the clip meant every other device stored a dead
+         url, skipped the audio it had been sent, and played silence. The url
+         is rebuilt from b64 on each device in store(). */
+      var clip = { b64: b64, mime: blob.type, dur: Math.round(dur * 10) / 10 };
       if (self.onClip) self.onClip(clip);
     };
     fr.readAsDataURL(blob);
@@ -98,33 +101,120 @@
 
   /* ── clip store & playback ────────────────────────────────────── */
   Radio.store = function (seq, clip) {
-    if (!clip) return;
-    if (!clip.url && clip.b64) {
+    if (!clip) return false;
+    var have = this.clips[seq];
+    if (have && have.url) return true;              // already decoded here
+    /* Build the playable url in THIS document. Never trust a url that came in
+       over the wire: it belongs to the sender's page and resolves nowhere
+       else. b64 is the thing that actually travels. */
+    if (clip.b64) {
       try {
         var bin = atob(clip.b64), arr = new Uint8Array(bin.length);
         for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
         clip.url = URL.createObjectURL(new Blob([arr], { type: clip.mime || 'audio/webm' }));
-      } catch (e) { return; }
+      } catch (e) { return false; }
+    } else if (!clip.url || clip.url.indexOf('blob:') === 0) {
+      /* Nothing to play: a late joiner is told so rather than shown a button
+         that does nothing. */
+      clip.gone = true;
+      this.clips[seq] = clip;
+      return false;
     }
     this.clips[seq] = clip;
+    return true;
+  };
+
+  /* A clip we recorded ourselves — we already heard it, so it is not replayed
+     at us when it comes back around the room. */
+  Radio.isMine = function (clip) {
+    return !!(clip && Radio.meId && clip.src === Radio.meId);
+  };
+
+  /* Browsers refuse to play audio until the page has been interacted with.
+     Every device here taps something to get into the exercise, so this is
+     normally already satisfied — but if a clip is ever refused we say so
+     instead of failing silently. */
+  Radio.blocked = false;
+
+  Radio.unlock = function () {
+    if (this.unlocked) return;
+    this.unlocked = true;
+    try {
+      var a = new Audio();
+      a.muted = true;
+      /* 50 ms of silence — enough to satisfy the gesture requirement */
+      a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9' +
+              'AAACABAAZGF0YQAAAAA=';
+      var p = a.play();
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) {}
   };
 
   Radio.play = function (seq) {
     var c = this.clips[seq];
-    if (!c || !c.url) return Promise.resolve();
+    if (!c || !c.url || c.gone) return Promise.resolve(false);
     var self = this;
     return new Promise(function (res) {
       self.stopSpeech();
-      var a = new Audio(c.url);
-      a.onended = function () { BC.bus.emit('clipEnd', seq); res(); };
-      a.onerror = function () { res(); };
+      if (self.playing) { try { self.playing.pause(); } catch (e) {} }
+      var a = new Audio();
+      self.playing = a;
+      var done = false;
+      var finish = function (ok) {
+        if (done) return; done = true;
+        if (self.playing === a) self.playing = null;
+        BC.bus.emit('clipEnd', seq);
+        res(ok);
+      };
+      a.onended = function () { finish(true); };
+      a.onerror = function () { finish(false); };
+      a.src = c.url;
       BC.bus.emit('clipStart', seq);
-      a.play().catch(function () { res(); });
+      var p = a.play();
+      if (p && p.catch) {
+        p.catch(function () {
+          /* Blocked by autoplay policy, not broken. Tell the user once. */
+          if (!self.blocked) {
+            self.blocked = true;
+            BC.bus.emit('audioBlocked');
+          }
+          finish(false);
+        });
+      }
     });
+  };
+
+  /* Incoming traffic plays itself, one at a time, in the order it arrived —
+     a radio channel, not a pile of buttons to go and press. */
+  Radio.queue = [];
+  Radio.draining = false;
+
+  Radio.enqueue = function (seq) {
+    if (this.queue.indexOf(seq) >= 0) return;
+    this.queue.push(seq);
+    this.drainQueue();
+  };
+
+  Radio.drainQueue = function () {
+    var self = this;
+    if (this.draining || !this.queue.length) return;
+    this.draining = true;
+    var step = function () {
+      var seq = self.queue.shift();
+      if (seq == null) { self.draining = false; return; }
+      self.play(seq).then(function () {
+        setTimeout(step, 220);          // a beat between transmissions
+      });
+    };
+    step();
   };
 
   Radio.replayAll = function (seqs) {
     var self = this, i = 0;
+    seqs = (seqs || []).filter(function (n) {
+      var c = self.clips[n];
+      return c && c.url && !c.gone;
+    });
     function next() {
       if (i >= seqs.length) return Promise.resolve();
       var s = seqs[i++];
