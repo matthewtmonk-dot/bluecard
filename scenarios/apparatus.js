@@ -33,16 +33,23 @@
 
   /* The name to speak for an id. An unknown id is returned unchanged rather
      than silently becoming blank, so a typo in a scenario is visible. */
-  BC.unitLabel = function (id) {
+  /* BC.BIND is set per session when the response was built from the map: the
+     scenario still calls its second-due engine {E91}, and the binding says who
+     that is tonight. */
+  BC.BIND = null;
+  function nameOf(id) {
+    var b = BC.BIND && BC.BIND[id];
+    if (b && b.label) return b.label;
     var a = BC.APPARATUS[id];
-    return a ? a.label : id;
-  };
+    return a ? a.label : null;
+  }
+  BC.unitLabel = function (id) { return nameOf(id) || id; };
 
   /* Replace every {ID} in a line of radio traffic with that unit's name. */
   BC.fillUnits = function (text) {
     if (!text || text.indexOf('{') < 0) return text;
     return String(text).replace(/\{([A-Z]{1,2}\d{1,3})\}/g, function (m, id) {
-      return BC.APPARATUS[id] ? BC.APPARATUS[id].label : m;
+      return nameOf(id) || m;
     });
   };
 

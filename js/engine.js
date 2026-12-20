@@ -6,8 +6,34 @@
   var LEVEL_WORDS = ['clear', 'light smoke', 'smoke under pressure',
                      'working fire', 'fully involved', 'lost'];
 
-  function Engine(scenarioId) {
+  /* Session settings. Everything here is chosen on the instructor's setup
+     screen and travels with the snapshot, so every device agrees.
+       radio    'builtin' = push-to-talk in the app, recorded
+                'real'    = department portables; the app keeps time and the board
+       simple   phones show the picture, the pop-up cards and nothing else
+       approach units ride in through the approach slides before they arrive
+       rideIn   seconds the first-due unit spends on those slides
+       air      SCBA clock. workMin is how long a crew works on one cylinder;
+                lowPct is where the low-air alarm sounds; speed compresses the
+                clock so air comes up inside a ten-minute drill.
+       bind     { unitId: { label, offset } } when the response was built from a
+                pin on the map instead of the scenario's own roster            */
+  BC.CFG_DEFAULT = {
+    radio: 'builtin', simple: false, approach: true, rideIn: 40,
+    air: { on: true, workMin: 15, lowPct: 33, speed: 2, recycleMin: 3, restMin: 20, maxCycles: 2 },
+    bind: null, address: null
+  };
+  BC.makeCfg = function (c) {
+    var d = JSON.parse(JSON.stringify(BC.CFG_DEFAULT)), k;
+    c = c || {};
+    for (k in c) if (k !== 'air' && c[k] !== undefined) d[k] = c[k];
+    if (c.air) for (k in c.air) d.air[k] = c.air[k];
+    return d;
+  };
+
+  function Engine(scenarioId, cfg) {
     this.scn = BC.getScenario(scenarioId);
+    this.cfg = BC.makeCfg(cfg);
     this.reset();
   }
 
@@ -21,14 +47,24 @@
     this.promptLevel = BC.store.get('promptLevel', 'coach');   // coach | test | radio
     this.seq = 0;
 
+    var cfg = this.cfg, bind = cfg.bind || null;
+    BC.BIND = bind;                       // {E91} in script text follows the binding
+    this.address = cfg.address || scn.address;
+    var ride = cfg.approach ? (cfg.rideIn || 0) : 0;
+
     this.units = {};
     scn.units.forEach(function (u) {
       /* label / type / staffing live in scenarios/apparatus.js, so a unit is
          renamed in one place and every scenario follows. */
       if (BC.applyApparatus) BC.applyApparatus(u);
+      var b = bind && bind[u.id];
       self.units[u.id] = {
-        id: u.id, label: u.label, type: u.type, role: u.role,
-        staffing: u.staffing, arriveSec: u.arriveSec,
+        id: u.id, label: (b && b.label) || u.label, type: u.type, role: u.role,
+        staffing: u.staffing,
+        arriveSec: ride + (b && b.offset != null ? b.offset : u.arriveSec),
+        home: (b && b.home) || null, mins: b ? b.mins : null,
+        air: { pct: 100, on: false, cycles: 0, half: false, exit: false, low: false, empty: false },
+        backAt: null,
         seat: !!u.seat, isCommand: !!u.isCommand, isChief: !!u.isChief,
         note: u.note || '',
         status: 'responding',            // responding | staged | moving | working | out
@@ -109,7 +145,9 @@
     if (this.running || this.ended) return;
     this.running = true;
     if (this.clock === 0) {
-      this.say('DISPATCH', this.scn.dispatch, 'dispatch');
+      var d = BC.fillUnits(this.scn.dispatchRaw || this.scn.dispatch);
+      if (this.address !== this.scn.address) d = d.split(this.scn.address).join(this.address);
+      this.say('DISPATCH', d, 'dispatch');
     }
     BC.bus.emit('state', this);
   };
@@ -120,6 +158,7 @@
     if (!this.running || this.ended) return;
     this.clock++;
     this.stepUnits();
+    this.stepAir();
     this.stepFire();
     this.stepVictims();
     this.stepBenchmarks();
@@ -136,6 +175,8 @@
         u.status = 'staged';
         u.spot = self.spotFor('Level One staging', id);
         u.idleSince = self.clock;
+        /* an "en route" line nobody got round to is stale once you are there */
+        u.due = u.due.filter(function (l) { return !l.enroute; });
         BC.bus.emit('arrive', u);
       }
       if (u.status === 'moving' && u.target) {
@@ -166,6 +207,108 @@
       return { x: pts[i % pts.length].x, y: pts[i % pts.length].y };
     }
     return { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r };
+  };
+
+  /* ── air ─────────────────────────────────────────────────────────
+     A crew working inside is on a clock of its own. The numbers are settings,
+     not doctrine: NFPA 1404 says a crew is out of the hazard area BEFORE the
+     low-air alarm, and the alarm itself sounds at a third of the cylinder on
+     current SCBA. How long a cylinder lasts a working crew is the department's
+     call and is set on the instructor's screen. */
+  var OUTSIDE_TASKS = ['quick hit', 'defensive operations', 'supply line',
+    'establish water supply', 'on deck as the RIT', 'throw ladders', 'conduct a 360',
+    'laddering the Charlie side', 'give a roof report'];
+
+  Engine.prototype.onAir = function (u) {
+    if (u.status !== 'working' || !u.assignment) return false;
+    var o = u.assignment.objective;
+    if (o !== 'F/C' && o !== 'P/S') return false;
+    return OUTSIDE_TASKS.indexOf(u.assignment.task) < 0;
+  };
+
+  Engine.prototype.stepAir = function () {
+    var self = this, a = this.cfg.air;
+    Object.keys(this.units).forEach(function (id) {
+      var u = self.units[id];
+      if (u.status === 'recycle' || u.status === 'rehab') {
+        if (self.clock >= u.backAt) {
+          var wasRehab = u.status === 'rehab';
+          u.status = 'staged'; u.idleSince = self.clock; u.backAt = null;
+          u.air.pct = 100;
+          u.air.half = u.air.exit = u.air.low = u.air.empty = false;
+          u.spot = self.spotFor('Level One staging', id);
+          BC.bus.emit('recycled', { unit: u, rehab: wasRehab });
+        }
+        return;
+      }
+      if (!a || !a.on) return;
+      u.air.on = self.onAir(u);
+      if (!u.air.on) return;
+      u.air.pct = Math.max(0, u.air.pct - 100 / (a.workMin * 60) * (a.speed || 1));
+      if (!u.air.half && u.air.pct <= 50) { u.air.half = true; BC.bus.emit('airHalf', u); }
+      if (!u.air.exit && u.air.pct <= a.lowPct + 10) { u.air.exit = true; BC.bus.emit('airExit', u); }
+      if (!u.air.low && u.air.pct <= a.lowPct) {
+        u.air.low = true;
+        self.note(u.label + ' has a low-air alarm and is still inside.', 'bad');
+        BC.bus.emit('airLow', u);
+      }
+      if (!u.air.empty && u.air.pct <= 0) {
+        u.air.empty = true;
+        BC.bus.emit('airOut', u);
+        if (!self.mayday) self.declareMayday(u.label, 'Mayday, Mayday, Mayday. ' + u.label +
+          '. We are out of air. Last known location, ' + u.assignment.location +
+          '. We need help getting out.');
+      }
+    });
+  };
+
+  /* Out of the building to change cylinders. The crew's assignment goes with
+     it, so whatever it was doing stops being done until Command sends someone
+     else — which is the reason for keeping a company on deck. After the
+     configured number of cylinders the crew goes to rehab instead. */
+  Engine.prototype.exitToRecycle = function (unitId) {
+    var u = this.units[unitId], a = this.cfg.air;
+    if (!u || u.status === 'responding' || u.status === 'recycle' || u.status === 'rehab') return null;
+    u.air.cycles++;
+    var rehab = u.air.cycles >= (a.maxCycles || 2);
+    var sp = a.speed || 1;
+    u.assignment = null; u.objective = null; u.target = null; u.workingSince = null;
+    u.air.on = false;
+    u.status = rehab ? 'rehab' : 'recycle';
+    u.backAt = this.clock + Math.round((rehab ? a.restMin : a.recycleMin) * 60 / sp);
+    var s = this.spotFor('Level One staging', unitId);
+    u.spot = { x: s.x, y: s.y - 26 };
+    BC.bus.emit('state', this);
+    return u.status;
+  };
+
+  /* A line for the timeline that nobody needs read aloud: something a person
+     reported by tapping a card while saying it on the radio themselves. */
+  Engine.prototype.mark = function (from, text, extra) {
+    var x = { quiet: true }, k;
+    if (extra) for (k in extra) x[k] = extra[k];
+    return this.say(from, text, 'mark', x);
+  };
+
+  /* A unit telling the board what Command just gave it by voice. No Order
+     Model here — that happened on the air, where it belongs. */
+  Engine.prototype.selfAssign = function (unitId, task, location, objective) {
+    var u = this.units[unitId];
+    if (!u || u.status === 'responding' || u.status === 'recycle' || u.status === 'rehab') return;
+    this.activate({ to: unitId, task: task, location: location, objective: objective });
+    var ol = BC.objLabel(objective);
+    this.mark(u.label, 'Assigned: ' + task + ' ' + BC.taskPrep(task) + ' ' + location +
+              (task.toLowerCase().indexOf(ol.toLowerCase()) >= 0 ? '' : ' — ' + ol) + '.');
+  };
+
+  Engine.prototype.reportVictim = function (unitId, vid, quiet) {
+    var u = this.units[unitId], v = this.victims[vid];
+    if (!u || !v || v.reported) return;
+    v.reported = true;
+    var text = 'Priority traffic — ' + u.label + ' to Command. We have ' +
+      v.label.toLowerCase() + ' located on ' + v.where + '. We are removing.';
+    if (quiet) this.mark(u.label, text, { photo: 'img/lib/shared-victim.jpg' });
+    else this.say(u.label, text, 'priority', { photo: 'img/lib/shared-victim.jpg' });
   };
 
   /* ── fire ────────────────────────────────────────────────────── */
@@ -312,6 +455,11 @@
         v.find += crews;
         if (v.find >= def.findSec) {
           v.status = 'located';
+          Object.keys(self.units).forEach(function (uid) {
+            var su = self.units[uid];
+            if (!v.foundBy && su.status === 'working' && su.assignment &&
+                su.assignment.objective === 'P/S') v.foundBy = uid;
+          });
           self.note(v.label + ' located on ' + def.where + '.', 'warn');
           BC.bus.emit('victimFound', { victim: v, def: def });
         }
@@ -368,15 +516,18 @@
     }
   };
 
-  Engine.prototype.announce = function (id) {
+  Engine.prototype.announce = function (id, quiet) {
     var b = this.benchmarks[id];
     if (!b || b.announcedAt) return;
     b.announcedAt = this.clock;
     var def = BC.VOCAB.benchmarks.filter(function (x) { return x.id === id; })[0];
     var cname = this.command.name || 'Command';
-    this.say(cname, cname + ' to Central, we have ' + def.label.toLowerCase() + '.', 'benchmark');
-    this.say('DISPATCH', 'Central copies ' + def.label.toLowerCase() + ' at ' +
-             BC.fmtClock(this.clock) + '.', 'dispatch');
+    if (quiet) this.mark(cname, 'Announced: ' + def.label + '.');
+    else {
+      this.say(cname, cname + ' to Central, we have ' + def.label.toLowerCase() + '.', 'benchmark');
+      this.say('DISPATCH', 'Central copies ' + def.label.toLowerCase() + ' at ' +
+               BC.fmtClock(this.clock) + '.', 'dispatch');
+    }
     if (!b.reachedAt) {
       this.note('That benchmark has not actually been reached yet.', 'warn');
       b.premature = true;
@@ -407,7 +558,7 @@
            the computer transmits it on a delay; a seat with a person in it
            needs to SEE the line, which is the whole point of giving everybody
            but Command a script. */
-        u.due.push({ key: key, text: BC.fillUnits(line.text),
+        u.due.push({ key: key, text: BC.fillUnits(line.text), enroute: line.on === 'enroute',
                      kind: line.kind || 'unit', hint: line.hint || '' });
         BC.bus.emit('scriptDue', { unit: u, line: line, key: key });
       });
@@ -416,14 +567,16 @@
 
   /* Transmit a line that was waiting on a unit. Used by the person in that
      seat (a button) and by the computer when it runs the seat. */
-  Engine.prototype.transmitDue = function (unitId, key) {
+  Engine.prototype.transmitDue = function (unitId, key, quiet) {
     var u = this.units[unitId];
     if (!u) return null;
     var i = -1;
     for (var k = 0; k < u.due.length; k++) if (u.due[k].key === key) { i = k; break; }
     if (i < 0) return null;
     var line = u.due.splice(i, 1)[0];
-    return this.say(u.label, line.text, line.kind);
+    /* quiet: the person said it themselves, on the app's radio or a real one.
+       Keep it on the timeline but do not read it out a second time. */
+    return quiet ? this.mark(u.label, line.text) : this.say(u.label, line.text, line.kind);
   };
 
   /* ── the Order Model ─────────────────────────────────────────── */
@@ -506,6 +659,7 @@
     u.status = 'moving';
     u.idleSince = null;
     u.workingSince = null;
+    u.due = [];                 // "staged and available" is stale once you have a job
     if (!u.spot) u.spot = this.spotFor('Level One staging', u.id);
     u.target = this.spotFor(o.location, u.id);
     BC.bus.emit('state', this);
@@ -548,10 +702,13 @@
     this.command.transferAt = this.clock;
     var u = this.units[toUnitId];
     var base = (this.command.name || 'Command');
-    this.say(u ? u.label : toUnitId, (u ? u.label : toUnitId) + ' is assuming ' + base + '.',
-             'command');
-    this.say('DISPATCH', 'Central copies, ' + (u ? u.label : toUnitId) + ' has ' + base +
-             ' at ' + BC.fmtClock(this.clock) + '.', 'dispatch');
+    if (opts.quiet) this.mark(u ? u.label : toUnitId, 'Assumed ' + base + '.');
+    else {
+      this.say(u ? u.label : toUnitId, (u ? u.label : toUnitId) + ' is assuming ' + base + '.',
+               'command');
+      this.say('DISPATCH', 'Central copies, ' + (u ? u.label : toUnitId) + ' has ' + base +
+               ' at ' + BC.fmtClock(this.clock) + '.', 'dispatch');
+    }
     BC.bus.emit('state', this);
   };
 
@@ -669,8 +826,12 @@
   Engine.prototype.report = function () {
     var auto = this.autoScore(), self = this, lines = [];
     BC.RUBRIC.forEach(function (r) {
-      var v = r.auto ? auto[r.id] : (self.manual[r.id] || null);
-      if (!r.auto && self.manual[r.id]) v = self.manual[r.id] === 'pass';
+      /* The proctor's ear outranks the app on every line. And when the officer
+         is commanding by voice the app never saw the report, so a line it could
+         not hear is left unscored rather than marked wrong. */
+      var m = self.manual[r.id];
+      var v = m ? m === 'pass' : (r.auto ? auto[r.id] : null);
+      if (!m && self.cfg.simple && v === false && /^(irr|fu|as)\./.test(r.id)) v = null;
       lines.push({ id: r.id, stage: r.stage, text: r.text, auto: r.auto, value: v });
     });
     var scored = lines.filter(function (l) { return l.value === true || l.value === false; });
@@ -695,6 +856,7 @@
     return {
       scenarioId: this.scn.id, clock: this.clock, running: this.running,
       ended: this.ended, endReason: this.endReason, promptLevel: this.promptLevel,
+      cfg: this.cfg, address: this.address,
       units: this.units, fire: this.fire, victims: this.victims,
       command: this.command, benchmarks: this.benchmarks, orders: this.orders,
       mayday: this.mayday, par: this.par, seq: this.seq,
@@ -704,10 +866,12 @@
 
   Engine.prototype.applySnapshot = function (s) {
     if (!s) return;
+    if (s.cfg) { this.cfg = s.cfg; BC.BIND = s.cfg.bind || null; }
     if (s.scenarioId && s.scenarioId !== this.scn.id) {
       this.scn = BC.getScenario(s.scenarioId);
       this.reset();
     }
+    if (s.address) this.address = s.address;
     this.clock = s.clock; this.running = s.running;
     this.ended = s.ended; this.endReason = s.endReason;
     this.promptLevel = s.promptLevel;

@@ -134,6 +134,7 @@
        moment the scenario loads, so the lobby seat list and the roster read
        the same roster the engine will. */
     if (BC.applyApparatus && def.units) def.units.forEach(BC.applyApparatus);
+    def.dispatchRaw = def.dispatch;      // kept so a map-built response can rename units
     if (BC.fillUnits && def.dispatch) def.dispatch = BC.fillUnits(def.dispatch);
     BC.SCENARIOS.push(def);
     return def;

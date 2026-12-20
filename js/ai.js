@@ -100,12 +100,7 @@
     BC.bus.on('victimFound', function (d) {
       var searcher = self.firstSearcher();
       if (!searcher || !self.runs(searcher.id)) return;
-      self.later(2, function () {
-        eng.say(searcher.label,
-          'Priority traffic — ' + searcher.label + ' to Command. We have ' +
-          d.def.label.toLowerCase() + ' located on ' + d.def.where +
-          '. We are removing.', 'priority', { photo: 'img/lib/shared-victim.jpg' });
-      });
+      self.later(2, function () { eng.reportVictim(searcher.id, d.victim.id, false); });
     });
 
     BC.bus.on('victimOut', function (v) {
@@ -115,6 +110,37 @@
         eng.say(searcher.label, searcher.label + ' to Command, we are out the ' +
           'Alpha side with the victim, transferring to Rescue.', 'unit',
           { photo: 'img/lib/shared-removal.jpg' });
+      });
+    });
+
+    /* Air. A computer-run crew manages its own the way NFPA 1404 describes:
+       it tells Command early that it will need relief, and it is on its way
+       out BEFORE the low-air alarm, not because of it. What Command does
+       about the hole it leaves is the drill. */
+    BC.bus.on('airHalf', function (u) {
+      if (!self.runs(u.id)) return;
+      self.later(1, function () {
+        if (!u.assignment) return;
+        eng.say(u.label, u.label + ' to Command. We are at half our air. ' +
+                'We will need relief on our assignment.', 'unit');
+      });
+    });
+    BC.bus.on('airExit', function (u) {
+      if (!self.runs(u.id)) return;
+      self.later(1, function () {
+        if (!u.assignment) return;
+        var was = eng.exitToRecycle(u.id);
+        eng.say(u.label, u.label + ' to Command, we are low on air and coming out to ' +
+                (was === 'rehab' ? 'go to rehab' : 'recycle') +
+                '. You will need another company on our assignment.', 'unit');
+      });
+    });
+    BC.bus.on('recycled', function (d) {
+      if (!self.runs(d.unit.id)) return;
+      self.later(2, function () {
+        eng.say(d.unit.label, d.unit.label + ' to Command, ' + d.unit.label +
+                (d.rehab ? ' is out of rehab' : ' is recycled') +
+                ' and available on Alpha.', 'unit');
       });
     });
 

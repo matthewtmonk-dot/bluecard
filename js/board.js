@@ -170,7 +170,13 @@
         var lab = mk('text', { x: u.spot.x, y: u.spot.y - 11, 'text-anchor': 'middle',
                       fill: '#dbe5f7', 'font-size': 8.5, 'font-weight': 'bold',
                       'font-family': 'sans-serif' }, grp);
-        lab.textContent = u.id;
+        lab.textContent = (BC.BIND && BC.BIND[u.id]) ? u.label : u.id;
+        if (u.status === 'recycle' || u.status === 'rehab') {
+          var rc = mk('text', { x: u.spot.x, y: u.spot.y + 3, 'text-anchor': 'middle',
+                       fill: '#fde68a', 'font-size': 6, 'font-weight': 'bold',
+                       'font-family': 'sans-serif' }, grp);
+          rc.textContent = u.status === 'rehab' ? 'RH' : 'AIR';
+        }
         if (u.assignment) {
           var ob = mk('text', { x: u.spot.x, y: u.spot.y + 3, 'text-anchor': 'middle',
                        fill: '#0b1220', 'font-size': 6.4, 'font-weight': 'bold',

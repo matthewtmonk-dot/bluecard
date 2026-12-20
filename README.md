@@ -126,6 +126,119 @@ across those sites; it is worth keeping if you ever want to extend the library.
 
 ---
 
+## Running a session as the instructor
+
+Open the site, choose **Instructor**, and you get one screen of choices:
+
+| Setting | What it does |
+|---|---|
+| **Radio** | *Built-in* puts a push-to-talk button on every phone, plays each transmission on every other device and keeps the recordings for replay. *Department radios* removes the button everywhere: the app runs the clock, the pictures, the air and the board, and you score by ear. |
+| **Phones show** | *Simple* is the picture, the pop-up cards and the transmit button — nothing else. *Everything* is the four-panel view. |
+| **Prompting** | Coach shows what to say on each card. Test shows the card without the wording. |
+| **You are** | Instructor only, or instructor *and* riding a unit. Riding Battalion 10 lets you take the transfer of command yourself. |
+| **Air** | Minutes of work on a cylinder, and how fast the air clock runs. |
+| **Where is it** | The scenario's own street and units, or a pin on the map. |
+
+Then the room card: the QR code, everyone who has scanned it, and a seat
+menu beside each name. People can pick their own seat or you can put them in
+one. Seats nobody takes are run by the computer. Click the room code in the
+top bar to bring the card back at any time.
+
+### What a firefighter's phone shows
+
+One picture, the cards that need an answer now, and the transmit button.
+
+- **The ride in.** Each unit rides in on its own timer: the map with its
+  route, the street from above, the building from down the block, then
+  pulling up. The first-due unit arrives first and everyone else is behind it.
+- **A line to say.** Scripted units get the line on a card when it is due.
+- **An assignment.** When Command gives a unit a job by voice, the unit
+  repeats it back on the radio and then taps it — fire control, primary
+  search, booster back-up then primary search, back-up line, on deck, water
+  supply, quick hit, ventilation — and where. That is what moves the unit on
+  your site plan. If a unit forgets, click it in your Units list and set it.
+- **Air.** See below.
+- **A victim.** The crew that finds one gets a card telling it to send
+  priority traffic.
+
+Tapping a card does not talk for anybody. They say it on the radio; the tap
+tells your board what happened and puts a line on the timeline marked
+*said on the radio*. Because the app cannot hear Command's reports, the
+scoring sheet leaves those lines for you: click any line to mark it.
+*Heard on the radio* in your controls is where you record the command name,
+strategy, accountability location, and the rundown and CAN at the transfer.
+
+## Air
+
+A crew working inside (fire control or search, not an exterior job) is on an
+air clock from the moment it is in position.
+
+- **50 %** — a card tells the crew to let Command know it will need relief.
+- **Ten points above the alarm** — "time to come out". Leaving now puts the
+  crew outside before the alarm sounds.
+- **33 %** — the low-air alarm. The instructor's unit list flashes.
+- **0 %** — a Mayday is declared for that crew.
+
+A crew that leaves goes to change cylinders and its job stops being done
+until Command sends somebody else, which is the point of keeping a company on
+deck. After two cylinders a crew goes to rehab instead.
+
+Where the numbers come from, and what is only a setting:
+
+- NFPA 1404 says a crew exits the hazard area **before** its low-air alarm
+  activates. The alarm on current SCBA sounds at one third of the cylinder.
+  Those two are built in.
+- NFPA 1584 puts a crew in rehab after two 30-minute cylinders (or one 45- or
+  60-minute cylinder), with at least 20 minutes of rest. That is the default.
+- **How many minutes a cylinder lasts a working crew is not in any standard**
+  — a "30-minute" cylinder does not give thirty working minutes, and studies
+  show it varies a good deal between firefighters. The default of 15 minutes
+  is a placeholder. Set it to your department's figure.
+- The air clock runs at twice real speed by default so that air comes up
+  inside a ten-minute drill. Set it to real time for a long exercise.
+
+Check all of it against the edition your department has adopted before you
+teach from it.
+
+## The map, the stations and who responds
+
+Choose **Drop a pin on the map** and click where the fire is. The trainer
+works out the drive time from the nearest stations, puts them in order, and
+names the first-, second-, third- and fourth-due units from them. The street
+at the pin goes into the dispatch; the house is still the scenario's house,
+not whatever is really there.
+
+**All of this is a draft.** Read `data/volusia.js` before relying on it.
+
+- Station positions come from OpenStreetMap and the county's public station
+  list. Station 18 has no position yet. DeBary and two Daytona Beach
+  stations are missing. Nobody at the department has checked the rest.
+- **Apparatus is only filled in where a member named it.** Every other
+  station shows an empty box: type the unit once and this device remembers
+  it. A unit number is never guessed from a station number.
+- Drive times come from a public routing service that knows nothing about
+  lights and sirens, bridges being up, or your run card. **Closest by road
+  is not the same as next due.** The table is there to be corrected.
+- Station 17 is left out. Nothing about the airport is in this project.
+
+The map tiles and drive times are fetched from OpenStreetMap, Esri and the
+public OSRM server when you use them. They receive the pin's coordinates and
+nothing else. With no internet the drill still runs on the scenario's own
+street and units.
+
+### Using it in another county
+
+`data/volusia.js` is the only file that knows where anything is. Copy it,
+replace the stations with your own (name, number, latitude, longitude, and
+the units if you know them), and change the one `<script>` line in
+`index.html` to point at your copy.
+
+## The command board
+
+`docs/Incident-Command-Board.pdf` is the department's Engine Company
+Incident Command Board. **Print the command board** on the first screen and
+on the room card opens it. It is a public file in a public repository.
+
 ## How a session runs
 
 - The proctor clicks **Run a session**, picks a scenario, and shows the QR code.

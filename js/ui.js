@@ -58,7 +58,7 @@
       tabs.appendChild(b);
     });
 
-    $('#sceneMeta').textContent = scn.address + ' · ' + v.label;
+    $('#sceneMeta').textContent = e.address + ' · ' + v.label;
 
     var note = $('#sceneNote'), blocked = $('#sceneBlocked');
 
@@ -293,13 +293,32 @@
     var e = this.eng, body = $('#actBody');
     body.innerHTML = '';
     $('#actTitle').textContent =
-      this.role === 'proctor' ? 'Proctor controls'
+      this.role === 'proctor' ? 'Instructor controls'
       : this.role === 'command' ? 'Command'
       : this.role === 'chief' ? 'Battalion chief'
       : (e.units[this.unitId] ? e.units[this.unitId].label : 'Unit');
 
+    /* a phone in an instructor-led session: the cards, and nothing else */
+    if (BC.Player && BC.Player.active()) { BC.Player.render(body); return; }
+    body.classList.remove('pv');
+    if (BC.App && BC.App.fullTools && !e.ended) {
+      var back = BC.el('button', 'link-btn', '‹ Back to the simple view');
+      back.onclick = function () { BC.App.setFullTools(false); };
+      body.appendChild(back);
+    }
+
     if (e.ended) { this.blockReport(body); return; }
-    if (this.role === 'proctor') return this.renderProctor(body);
+    if (this.role === 'proctor') {
+      /* an instructor who is also riding a unit gets that seat's controls first */
+      var mine = e.units[this.unitId];
+      if (mine) {
+        block(body, 'Your seat — ' + mine.label);
+        if (mine.isChief) this.renderChief(body);
+        else if (mine.isCommand) this.renderCommand(body);
+        else this.renderUnit(body);
+      }
+      return this.renderProctor(body);
+    }
     if (this.role === 'command') return this.renderCommand(body);
     if (this.role === 'chief')   return this.renderChief(body);
     return this.renderUnit(body);
@@ -327,6 +346,7 @@
         'sheet by ear. Use the controls below only to move units on the board.</div>');
     }
 
+    this.blockAir(body, e.units[this.unitId]);
     if (!e.command.irr) this.blockIRR(body);
     else if (!e.command.followup) this.blockFollowup(body);
 
@@ -413,7 +433,7 @@
     var e = this.eng, scn = e.scn;
     var unit = e.units[this.unitId] || e.units[scn.units[0].id];
     var parts = [];
-    parts.push(unit.label + ' to Central, ' + unit.label + ' is on the scene at ' + scn.address + '.');
+    parts.push(unit.label + ' to Central, ' + unit.label + ' is on the scene at ' + e.address + '.');
     if (d.size || d.height || d.occupancy)
       parts.push('We have a ' + [d.size, d.height, d.occupancy].filter(Boolean).join(', ') +
                  ' structure' + (d.problem ? ' with a ' + d.problem : '') +
@@ -507,7 +527,8 @@
 
     var avail = Object.keys(e.units).map(function (k) { return e.units[k]; })
       .filter(function (u) {
-        return u.status !== 'responding' && !u.isCommand && !u.isChief;
+        return u.status !== 'responding' && u.status !== 'recycle' && u.status !== 'rehab' &&
+               !u.isCommand && !u.isChief;
       });
 
     if (!avail.length) {
@@ -748,7 +769,23 @@
     }
     b.appendChild(stack);
 
-    this.blockUnitList(body);
+    if (this.role !== 'proctor') this.blockUnitList(body);
+  };
+
+  /* A crew's air, in the full view: the gauge, and the way out. */
+  UI.blockAir = function (body, u) {
+    var e = this.eng, self = this;
+    if (!u || !e.cfg.air.on || !u.air.on) return;
+    var pct = Math.round(u.air.pct);
+    var b = block(body, u.air.low ? 'LOW-AIR ALARM' : u.air.exit ? 'Air — time to come out' : 'Air',
+                  pct + '%');
+    b.insertAdjacentHTML('beforeend', '<div class="pv-air ' + (u.air.low ? 'low' : u.air.half ? 'half' : '') +
+      '"><i style="width:' + pct + '%"></i><em>AIR ' + pct + '%</em></div>' +
+      (e.promptLevel === 'coach' ? '<div class="ptt-hint" style="margin:6px 0">A crew is outside before its ' +
+        'alarm sounds. When this crew leaves, its job stops until you send another company.</div>' : ''));
+    var out = BC.el('button', 'full-btn ' + (u.air.exit ? 'amber' : 'ghost'), 'Bring the crew out to recycle');
+    out.onclick = function () { self.sendFn({ kind: 'recycle', unitId: u.id }); };
+    b.appendChild(out);
   };
 
   /* ── UNIT ─────────────────────────────────────────────────────── */
@@ -804,6 +841,13 @@
         b.appendChild(stack);
       });
     }
+
+    if (u.status === 'recycle' || u.status === 'rehab') {
+      block(body, u.status === 'rehab' ? 'In rehab' : 'Changing cylinders').insertAdjacentHTML('beforeend',
+        '<div class="empty-note">Available again at ' + BC.fmtClock(u.backAt) + ' on the exercise clock.</div>');
+      return;
+    }
+    this.blockAir(body, u);
 
     /* current assignment */
     var a = block(body, 'Your assignment');
@@ -886,6 +930,7 @@
     c.appendChild(stack);
 
     this.blockUnitList(body);
+    if (e.cfg.simple) this.blockByEar(body);
 
     var inj = block(body, 'Inject an event');
     var grid = BC.el('div', 'inject-grid');
@@ -900,29 +945,105 @@
   };
 
   UI.blockUnitList = function (body) {
-    var e = this.eng;
-    var b = block(body, 'Units');
+    var e = this.eng, self = this, proctor = this.role === 'proctor';
+    var b = block(body, 'Units', proctor ? 'click one to set it' : '');
     var list = BC.el('div', 'unit-list');
-    Object.keys(e.units).forEach(function (id) {
+    Object.keys(e.units).sort(function (x, y) {
+      return e.units[x].arriveSec - e.units[y].arriveSec;
+    }).forEach(function (id) {
       var u = e.units[id];
-      var row = BC.el('div', 'unit-row');
+      var row = BC.el('div', 'unit-row' + (u.air.low && u.air.on ? ' alarm' : ''));
       var col = u.assignment
         ? ({ 'F/C': '#ef4444', 'P/S': '#22d3ee', 'W/S': '#2f6df6',
              'L/C': '#f59e0b', 'O/D': '#a78bfa' })[u.assignment.objective]
         : (u.status === 'responding' ? '#475569' : '#94a3b8');
+      var what = u.status === 'responding' ? 'responding, on scene ' + BC.fmtClock(u.arriveSec)
+        : u.status === 'recycle' ? 'changing cylinders, ready ' + BC.fmtClock(u.backAt)
+        : u.status === 'rehab' ? 'in rehab until ' + BC.fmtClock(u.backAt)
+        : u.assignment ? u.assignment.task + ' — ' + u.assignment.location
+        : 'staged, no assignment';
+      var air = (e.cfg.air.on && u.air.on)
+        ? '<span class="ur-air ' + (u.air.low ? 'low' : u.air.half ? 'half' : '') + '"><i style="width:' +
+          Math.round(u.air.pct) + '%"></i></span>' : '';
       row.innerHTML =
         '<span class="ur-dot" style="background:' + col + '"></span>' +
         '<span class="ur-body"><b>' + esc(u.label) +
-          (u.seatBy ? ' · ' + esc(u.seatBy) : '') + '</b><span>' +
-          esc(u.status === 'responding'
-            ? 'responding, on scene ' + BC.fmtClock(u.arriveSec)
-            : u.assignment
-              ? u.assignment.task + ' on ' + u.assignment.location
-              : 'staged, no assignment') + '</span></span>' +
+          (u.seatBy ? ' · ' + esc(u.seatBy) : '') + '</b><span>' + esc(what) +
+          (u.air.on ? ' · air ' + Math.round(u.air.pct) + '%' : '') + '</span>' + air + '</span>' +
         (u.assignment ? '<span class="ur-obj">' + esc(u.assignment.objective) + '</span>' : '');
+      if (proctor && u.status !== 'responding') {
+        row.style.cursor = 'pointer';
+        row.title = 'Set what this unit is doing';
+        row.onclick = function () { self.unitModal(id); };
+      }
       list.appendChild(row);
     });
     b.appendChild(list);
+  };
+
+  /* The instructor heard an assignment on the air and the unit has not tapped
+     it in — or there is nobody in that seat. Set it here. */
+  UI.unitModal = function (id) {
+    var e = this.eng, u = e.units[id], self = this;
+    var locs = Object.keys((e.scn.plan && e.scn.plan.spots) || {}).filter(function (k) {
+      return k !== 'Level One staging';
+    });
+    BC.modal.open('<h2>' + esc(u.label) + '</h2><p>' + esc(u.assignment
+        ? u.assignment.task + ' — ' + u.assignment.location : 'No assignment') + '</p>' +
+      '<div class="field"><label>Assignment</label><select id="umT">' +
+      BC.Player.TACTICS.map(function (t, i) {
+        return '<option value="' + i + '">' + esc(t.label + (t.sub ? ' — ' + t.sub : '')) + '</option>';
+      }).join('') + '</select></div>' +
+      '<div class="field"><label>Location</label><select id="umL">' +
+      locs.map(function (l) { return '<option>' + esc(l) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="btn-row"><button class="btn" id="umGo">Set assignment</button>' +
+      '<button class="btn btn-ghost" id="umClear">Clear it</button>' +
+      '<button class="btn btn-ghost" id="umRec">Send to recycle</button></div>');
+    $('#umGo').onclick = function () {
+      var t = BC.Player.TACTICS[+$('#umT').value];
+      self.sendFn({ kind: 'selfAssign', unitId: id, task: t.task, location: $('#umL').value, objective: t.obj });
+      BC.modal.close();
+    };
+    $('#umClear').onclick = function () {
+      self.sendFn({ kind: 'taskDone', unitId: id, silent: true }); BC.modal.close();
+    };
+    $('#umRec').onclick = function () {
+      self.sendFn({ kind: 'recycle', unitId: id, quiet: true }); BC.modal.close();
+    };
+  };
+
+  /* What the instructor heard Command say, so the board and the computer-run
+     chief keep up when the officer is commanding by voice. */
+  UI.blockByEar = function (body) {
+    var e = this.eng, self = this, c = e.command;
+    var b = block(body, 'Heard on the radio', 'tap what was said');
+    b.insertAdjacentHTML('beforeend',
+      '<div class="pv-row"><input id="earName" class="text-tx" placeholder="Command name" value="' +
+      esc((c.name || '').replace(/ Command$/, '')) + '"><button class="mini-btn" id="earGo">Set</button></div>');
+    b.querySelector('#earGo').onclick = function () {
+      var v = b.querySelector('#earName').value.trim();
+      if (v) self.sendFn({ kind: 'cmdSet', name: v });
+    };
+    function chips(label, list, cur, key) {
+      var w = BC.el('div', 'ear-row');
+      w.innerHTML = '<span>' + label + '</span>';
+      list.forEach(function (v) {
+        var x = BC.el('button', 'mini-btn' + (cur === v ? ' on' : ''), v);
+        x.onclick = function () { var a = { kind: 'cmdSet' }; a[key] = v; self.sendFn(a); };
+        w.appendChild(x);
+      });
+      b.appendChild(w);
+    }
+    chips('Strategy', BC.VOCAB.strategy, c.strategy, 'strategy');
+    chips('Accountability', BC.VOCAB.accountability, c.accountability, 'accountability');
+    var w = BC.el('div', 'ear-row');
+    w.innerHTML = '<span>Transfer</span>';
+    [['rundown', 'Rundown given', c.rundownGiven], ['can', 'CAN given', c.canGiven]].forEach(function (t) {
+      var x = BC.el('button', 'mini-btn' + (t[2] ? ' on' : ''), t[1]);
+      x.onclick = function () { self.sendFn({ kind: 'cmdMark', what: t[0] }); };
+      w.appendChild(x);
+    });
+    b.appendChild(w);
   };
 
   UI.blockRubric = function (body) {
@@ -941,9 +1062,9 @@
         (l.value === true ? '✓' : l.value === false ? '✕' : '·') + '</span>' +
         '<span>' + esc(l.text) + '</span>' +
         '<span class="rub-auto">' + (l.auto ? 'auto' : 'ear') + '</span>';
-      if (!l.auto) {
+      if (self.role === 'proctor' || !l.auto) {
         row.style.cursor = 'pointer';
-        row.title = 'Click to cycle: unscored → pass → fail';
+        row.title = 'Click to cycle: as scored → pass → fail';
         row.onclick = function () {
           var cur = e.manual[l.id];
           e.manual[l.id] = cur === 'pass' ? 'fail' : cur === 'fail' ? null : 'pass';
@@ -1026,6 +1147,11 @@
     this.renderSceneFoot();
     this.updateConditions();
     BC.Board.render(e);
+    if (BC.Player) {
+      BC.Player.approach();
+      /* the cards carry countdowns and an air gauge, so keep them current */
+      if (BC.Player.active()) BC.Player.render($('#actBody'));
+    }
     var bs = $('#boardStatus');
     var strat = e.command.strategy ? e.command.strategy : 'no strategy declared';
     var acct = e.command.accountability ? 'Accountability ' + e.command.accountability

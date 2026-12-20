@@ -104,27 +104,7 @@
       };
     }
 
-    if (mode === 'host') {
-      p.innerHTML = '<h3 style="margin:0 0 12px;font-size:16px">Run a session</h3>' +
-        this.scenarioPicker() +
-        '<div class="field"><label>Prompting for the officer</label><select id="promptPick">' +
-        '<option value="coach">Coach — prompts and examples on screen</option>' +
-        '<option value="test">Test — controls only, no hints</option>' +
-        '<option value="radio">Radio only — they command on the air, you score by ear</option>' +
-        '</select></div>' +
-        '<div class="field"><label>Your name</label>' +
-        '<input id="nm" placeholder="Proctor" value="' + esc(this.myName) + '"></div>' +
-        '<p class="hint">You get the site plan, the timestamped log and the injects. ' +
-        'Everyone else scans the code. Any seat nobody takes is run by the computer, so ' +
-        'you can run this with three people or with one.</p>' +
-        '<div class="btn-row" style="margin-top:14px"><button class="btn" id="go">Open the room</button></div>';
-      this.wireBlurb();
-      $('#go').onclick = function () {
-        self.myName = $('#nm').value.trim() || 'Proctor';
-        BC.store.set('name', self.myName);
-        self.startHost($('#scnPick').value, $('#promptPick').value);
-      };
-    }
+    if (mode === 'host') { this.hostSetup(p); return; }      // js/setup.js
 
     if (mode === 'join') {
       p.innerHTML = '<h3 style="margin:0 0 12px;font-size:16px">Join a session</h3>' +
@@ -157,8 +137,8 @@
   };
 
   /* ═══════════════ START MODES ═══════════════ */
-  App.makeEngine = function (scnId, promptLevel) {
-    var e = new BC.Engine(scnId);
+  App.makeEngine = function (scnId, promptLevel, cfg) {
+    var e = new BC.Engine(scnId, cfg);
     e.promptLevel = promptLevel || 'coach';
     BC.store.set('promptLevel', e.promptLevel);
     this.eng = e;
@@ -179,12 +159,19 @@
     e.start();
   };
 
-  App.startHost = function (scnId, promptLevel) {
+  /* opts: { cfg, mySeat, session } — all chosen on the setup screen.
+     mySeat lets the instructor ride a unit (usually the chief) while still
+     running the board. session carries the pin and routes for the ride-in. */
+  App.startHost = function (scnId, promptLevel, opts) {
+    opts = opts || {};
     this.mode = 'host'; this.isHost = true;
-    var e = this.makeEngine(scnId, promptLevel);
-    this.role = 'proctor'; this.seat = null;
+    this.session = opts.session || null;
+    var e = this.makeEngine(scnId, promptLevel, opts.cfg);
+    this.role = 'proctor'; this.seat = opts.mySeat || null;
+    this.players = {}; this.srcSeat = {};
     this.room = BC.roomCode();
-    this.ai.takeAll([]);
+    this.ai.takeAll(this.seat ? [this.seat] : []);
+    if (this.seat) { e.units[this.seat].seatBy = this.myName; this.seats[this.seat] = this.myName; }
     var self = this;
     BC.Net.onPacket = function (m) { self.onPacket(m); };
     BC.Net.join(this.room, true, this.meId);
@@ -213,62 +200,35 @@
     });
   };
 
-  /* ═══════════════ ROOM CARD / QR ═══════════════ */
-  App.showRoomCard = function () {
-    var url = BC.Net.joinUrl(this.room), svg = '';
-    try { svg = BC.qr.svg(url, 188); }
-    catch (e) { svg = '<div style="padding:20px;color:#333">QR unavailable</div>'; }
-    var self = this;
-    BC.modal.open(
-      '<h2>Room ' + esc(this.room) + '</h2>' +
-      '<p>Have everyone scan this, or type the code at the same web address.</p>' +
-      '<div class="qr-box">' + svg +
-      '<div><div class="room-code">' + esc(this.room) + '</div>' +
-      '<div class="join-url">' + esc(url) + '</div></div></div>' +
-      (location.protocol === 'file:'
-        ? '<p class="hint" style="color:#fde68a;margin-top:14px">You opened this as a local ' +
-          'file, so that address will not work on anyone else\'s phone. Put the folder on ' +
-          'GitHub Pages (see the README) and share that link instead.</p>' : '') +
-      '<h3>Seats</h3><div class="roster" id="roster"></div>' +
-      '<p class="hint">Any seat nobody takes is run by the computer.</p>' +
-      '<div class="btn-row" style="margin-top:16px">' +
-      '<button class="btn" id="mClose">Start seating</button></div>');
-    $('#mClose').onclick = function () { BC.modal.close(); };
-    this.renderRoster();
-  };
-
-  App.renderRoster = function () {
-    var host = $('#roster');
-    if (!host || !this.eng) return;
-    var e = this.eng, self = this;
-    host.innerHTML = e.scn.units.filter(function (u) { return u.seat; }).map(function (u) {
-      var who = self.seats[u.id];
-      return '<div class="roster-row' + (who ? ' filled' : '') + '"><b>' + esc(u.label) +
-        ' — ' + esc(u.role) + (u.isCommand ? ' (Command)' : '') + '</b>' +
-        '<span class="who">' + esc(who || 'computer') + '</span></div>';
-    }).join('');
-  };
+  /* The room card, the player list and seat assignment are in js/setup.js. */
 
   /* ═══════════════ NETWORK ═══════════════ */
   App.onPacket = function (m) {
     var self = this;
 
     if (this.isHost) {
-      if (m.type === 'hello') { this.pushFull(); return; }
+      if (m.type === 'hello') {
+        var hid = m.from || m.src;
+        /* the relay announces a device before the device sends its name, so
+           the first hello may be anonymous and the second fills it in */
+        if (hid && !this.players[hid]) this.players[hid] = { name: '', seat: null };
+        if (hid && m.name && this.players[hid].name !== m.name) {
+          if (!this.players[hid].name) BC.toast(m.name + ' joined.', 'good');
+          this.players[hid].name = m.name;
+          var held = this.players[hid].seat;
+          if (held && this.eng.units[held]) { this.eng.units[held].seatBy = m.name; this.seats[held] = m.name; }
+        }
+        this.pushFull(); this.renderRoom();
+        return;
+      }
       if (m.type === 'sit') {
         var u = this.eng.units[m.seat];
         if (!u || (u.seatBy && u.seatBy !== m.name)) {
           BC.Net.toAll({ type: 'seatDenied', to: m.src, seat: m.seat }); return;
         }
-        u.seatBy = m.name;
-        this.seats[m.seat] = m.name;
-        this.srcSeat = this.srcSeat || {};
-        this.srcSeat[m.src] = m.seat;
-        this.ai.release(m.seat);
-        BC.Net.toAll({ type: 'seatOk', to: m.src, seat: m.seat });
-        this.renderRoster();
+        if (!this.players[m.src]) this.players[m.src] = { name: m.name, seat: null };
+        this.assignSeat(m.src, m.seat);
         BC.toast(m.name + ' took ' + u.label, 'good');
-        this.pushFull();
         return;
       }
       if (m.type === 'act') { this.apply(m.action, m.src); return; }
@@ -277,8 +237,9 @@
 
     /* client side */
     if (m.type === 'full') {
+      if (m.session) this.session = m.session;
       if (!this.eng) {
-        this.makeEngine(m.snap.scenarioId, m.snap.promptLevel);
+        this.makeEngine(m.snap.scenarioId, m.snap.promptLevel, m.snap.cfg);
         this.ai.takeAll([]);                    // clients never run AI
         Object.keys(this.ai.enabled).forEach(function (k) { self.ai.enabled[k] = false; });
       }
@@ -300,6 +261,12 @@
       this.takeSeatLocal(m.seat);
       return;
     }
+    if (m.type === 'unseat' && m.to === this.meId) {
+      this.seat = null; this.role = 'unit';
+      BC.toast('The instructor moved you. Pick a seat, or wait to be given one.', 'warn');
+      this.offerSeats();
+      return;
+    }
     if (m.type === 'seatDenied' && m.to === this.meId) {
       BC.toast('Somebody already has that seat.', 'warn');
       this.offerSeats();
@@ -312,7 +279,10 @@
      voice when that is switched on. A clip we recorded ourselves is skipped —
      we already heard it when we said it. */
   App.hearEntry = function (entry) {
-    if (!entry) return;
+    if (!entry || entry.quiet) return;         // somebody said that one themselves
+    /* On department radios the phones stay silent. The instructor's own screen
+       can still read the computer-run units aloud if Voice is switched on. */
+    if (this.eng && this.eng.cfg.radio === 'real' && !this.isHost) return;
     if (!entry.clip) { BC.Radio.speak(entry.text); return; }
     if (BC.Radio.isMine(entry.clip)) return;
     if (BC.Radio.store(entry.n, entry.clip)) BC.Radio.enqueue(entry.n);
@@ -331,7 +301,7 @@
       copy.clip = { dur: l.clip.dur, mime: l.clip.mime, src: l.clip.src, gone: true };
       return copy;
     });
-    BC.Net.toAll({ type: 'full', snap: this.eng.snapshot(), log: log });
+    BC.Net.toAll({ type: 'full', snap: this.eng.snapshot(), log: log, session: this.session || null });
   };
   App.broadcastState = function () {
     if (!this.isHost || !BC.Net.mqtt) return;
@@ -341,11 +311,13 @@
   App.offerSeats = function () {
     var e = this.eng, self = this;
     var html = '<h2>Pick your apparatus</h2><p>' + esc(e.scn.title) + '</p><div class="seat-grid">';
-    e.scn.units.filter(function (u) { return u.seat; }).forEach(function (u) {
+    e.scn.units.slice().sort(function (a, b) {
+      return e.units[a.id].arriveSec - e.units[b.id].arriveSec;
+    }).forEach(function (u) {
       var live = e.units[u.id];
       var taken = !!(live && live.seatBy);
       html += '<button class="seat-card" data-seat="' + esc(u.id) + '"' +
-        (taken ? ' disabled' : '') + '><b>' + esc(u.label) + '</b><span>' + esc(u.role) +
+        (taken ? ' disabled' : '') + '><b>' + esc(live ? live.label : u.label) + '</b><span>' + esc(u.role) +
         '</span>' + (u.isCommand ? '<em>you will be Command</em>'
                    : u.isChief ? '<em>takes the transfer</em>' : '') +
         (taken ? '<span>taken by ' + esc(live.seatBy) + '</span>' : '') + '</button>';
@@ -417,7 +389,7 @@
         e.correctOrder(a.orderId);
         break;
 
-      case 'benchmark': e.announce(a.id); break;
+      case 'benchmark': e.announce(a.id, a.quiet); break;
       case 'askCan':    this.ai.askCAN(a.to); break;
       case 'par':       e.takePAR(); break;
       case 'ackMayday':   e.ackMayday(); break;
@@ -463,7 +435,8 @@
       }
 
       case 'assume':
-        e.transferCommand(who, { rundown: e.command.rundownGiven, can: e.command.canGiven });
+        e.transferCommand(who, { rundown: e.command.rundownGiven, can: e.command.canGiven,
+                                 quiet: a.quiet });
         break;
 
       case 'chiefConfirm':
@@ -496,7 +469,63 @@
         break;
 
       case 'script':
-        e.transmitDue(a.unitId || who, a.key);
+        e.transmitDue(a.unitId || who, a.key, a.quiet);
+        break;
+
+      /* ── things a person reports by tapping a card ──────────────────
+         `quiet` means they said it on the radio themselves, so it goes on
+         the timeline without being read out again. Only the instructor's own
+         device may act for a unit other than the one it is sitting in. */
+      case 'selfAssign': {
+        var tgt = (src === this.meId && a.unitId) ? a.unitId : who;
+        if (tgt) e.selfAssign(tgt, a.task, a.location, a.objective);
+        break;
+      }
+      case 'recycle': {
+        var ru = e.units[(src === this.meId && a.unitId) ? a.unitId : who];
+        if (!ru) break;
+        var was = e.exitToRecycle(ru.id);
+        if (was) {
+          var rt = ru.label + ' to Command, we are coming out to ' +
+            (was === 'rehab' ? 'go to rehab' : 'recycle') +
+            '. You will need another company on our assignment.';
+          if (a.quiet) e.mark(ru.label, rt); else e.say(ru.label, rt, 'unit');
+        }
+        break;
+      }
+      case 'air': {
+        var au = e.units[who];
+        if (!au) break;
+        au.air.saidHalf = true;
+        var at = au.label + ' to Command. We are at half our air. We will need relief on our assignment.';
+        if (a.quiet) e.mark(au.label, at); else e.say(au.label, at, 'unit');
+        break;
+      }
+      case 'victimReport': e.reportVictim(who, a.id, a.quiet); break;
+      case 'taskDone': {
+        var du = e.units[(src === this.meId && a.unitId) ? a.unitId : who];
+        if (!du || !du.assignment) break;
+        var dt = du.label + ' to Command, our task is complete. Request a new assignment.';
+        du.assignment = null; du.objective = null; du.target = null; du.workingSince = null;
+        du.status = 'staged'; du.idleSince = e.clock; du.air.on = false;
+        if (!a.silent) { if (a.quiet) e.mark(du.label, dt); else e.say(du.label, dt, 'unit'); }
+        break;
+      }
+      case 'cmdSet':
+        if (a.name) {
+          e.command.assumed = true; e.command.name = a.name + ' Command';
+          e.command.by = a.by || who;
+          e.mark(e.command.name, 'Command named.');
+        }
+        if (a.strategy) { e.command.strategy = a.strategy; e.mark(e.command.name || cname, 'Strategy: ' + a.strategy + '.'); }
+        if (a.accountability) {
+          e.command.accountability = a.accountability;
+          e.mark(e.command.name || cname, 'Accountability location: ' + a.accountability + '.');
+        }
+        break;
+      case 'cmdMark':
+        if (a.what === 'rundown') { e.command.rundownGiven = true; e.mark(cname, 'Unit rundown given.'); }
+        if (a.what === 'can') { e.command.canGiven = true; e.mark(cname, 'Command CAN given.'); }
         break;
 
       case 'prompt':
@@ -542,14 +571,28 @@
     this.redraw();
   };
 
+  /* A phone in an instructor-led session gets the simple view unless its
+     owner asked for the full tools. The instructor always gets everything. */
+  App.setFullTools = function (v) {
+    this.fullTools = !!v;
+    this.redraw();
+    setTimeout(function () { BC.FX.size(); BC.UI.renderScene(); }, 90);
+  };
+
   App.redraw = function () {
     if (!this.eng) return;
+    var play = $('#play'), was = this.simple;
+    this.simple = !!(this.eng.cfg.simple && this.role !== 'proctor' && !this.fullTools);
+    play.classList.toggle('simple', this.simple);
+    play.classList.toggle('noradio', this.eng.cfg.radio === 'real');
+    play.classList.toggle('nomic', !(window.isSecureContext && BC.Radio.canRecord()));
+    if (was !== this.simple && App.placeTx) App.placeTx();
     BC.UI.role = this.role;
     BC.UI.unitId = this.seat;
     BC.UI.refresh();
     BC.UI.renderActions();
     BC.UI.renderScene();
-    $('#tbSeat').textContent = this.role === 'proctor' ? 'Proctor'
+    $('#tbSeat').textContent = this.role === 'proctor' ? 'Instructor'
       : (this.eng.units[this.seat] ? this.eng.units[this.seat].label : '—');
     $('#tbScenario').textContent = this.eng.scn.title;
   };
@@ -565,6 +608,7 @@
     BC.UI.side = 'A'; BC.UI.viewed = { A: true };
 
     this.wirePlay();
+    $('#roomPill').onclick = function () { if (self.isHost && self.room) self.showRoomCard(); };
     BC.UI.wireAir();
     BC.UI.rebuildLog();
     this.redraw();
@@ -664,7 +708,7 @@
        the node is actually moved rather than just restyled. */
     var play = $('#play'), ptw = $('#pttWrap'), radioPane = $('.pane-radio');
     App.placeTx = function () {
-      var narrow = self.isNarrow();
+      var narrow = self.isNarrow() || !!self.simple;
       play.classList.toggle('narrow', narrow);
       if (narrow) {
         if (ptw.parentNode !== play) play.appendChild(ptw);
@@ -764,9 +808,20 @@
       '<li>Conditions get worse on a clock. No water means the fire grows; ' +
       'no search means the victim does not make it.</li></ul>' +
       '<h3>Real radios</h3>' +
-      '<p>Push-to-talk is optional. If you are running the drill on department portables, ' +
-      'leave the microphone alone and set prompts to <b>Radio only</b> — the app still ' +
-      'drives the scenario, the clock and the board, and the proctor scores by ear.</p>' +
+      '<p>Push-to-talk is optional. Choose <b>Department radios</b> when you set the session ' +
+      'up and the transmit button disappears from every phone — the app still drives the ' +
+      'pictures, the clock, the air and the board, and the instructor scores by ear.</p>' +
+      '<h3>Air</h3>' +
+      '<p>A crew working inside is on an air clock. The app follows NFPA 1404: a crew should ' +
+      'be out <b>before</b> its low-air alarm, which sounds at a third of the cylinder. How ' +
+      'many minutes a cylinder lasts a working crew is your department\'s figure — set it ' +
+      'on the setup screen. It is a training setting, not a standard.</p>' +
+      '<h3>Maps and drive times</h3>' +
+      '<p>Station positions are a draft built from OpenStreetMap and the county\'s public ' +
+      'station list. Drive times are estimates from a public routing service. Neither is a ' +
+      'run card, and apparatus is only filled in where a member confirmed it.</p>' +
+      '<p><a href="docs/Incident-Command-Board.pdf" target="_blank" rel="noopener">' +
+      'Open the command board to print</a></p>' +
       '<h3>Before you certify anything against it</h3>' +
       '<p>The scoring sheet was built from the command boards, not transcribed from them. ' +
       'Check it against your own Engine Company and Battalion Chief boards before using ' +
