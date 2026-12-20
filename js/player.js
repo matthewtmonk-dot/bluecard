@@ -233,7 +233,7 @@
       btn(tc, 'blue', 'I have assumed command', function () { send({ kind: 'assume', quiet: q }); });
     }
 
-    if (boss) P.bossBoard(body, e, u, coach, q);
+    if (boss && !(opening && !c.irr)) P.bossBoard(body, e, u, coach, q);
   };
 
   function tacticGrid(parent, onPick) {
@@ -284,7 +284,7 @@
         '<li>Action plan — task, location, objectives</li><li>Strategy</li>' +
         '<li>Resource determination</li><li>Assume and name command</li></ol>' : '') +
       '<p class="pv-hint">Give it on the radio. Then record it:</p>' +
-      '<div class="pv-row"><input id="pvIrrName" class="text-tx" placeholder="Command name (the street)" value="' +
+      '<div class="pv-row"><input id="pvIrrName" class="pv-in" placeholder="Command name (the street)" value="' +
       esc(d.name || '') + '"></div>');
     ic.querySelector('#pvIrrName').oninput = function () { d.name = this.value; };
     var sg = BC.el('div', 'pv-grid three');
@@ -370,7 +370,8 @@
           (s === 'moving' ? ' (getting in position)' : '') +
           (x.air.on ? ' · air ' + Math.round(x.air.pct / 10) * 10 + '%' : '');
         can = true; label = 'Change';
-      } else { what = 'on scene, waiting for an assignment'; cls = 'wait'; can = true; }
+      } else if (x.role === 'EMS') { what = 'on scene, staged'; can = true; }
+      else { what = 'on scene, waiting for an assignment'; cls = 'wait'; can = true; }
       var row = card(body, 'pv-unit ' + cls, '<div><b>' + esc(x.label) + '</b><span>' + esc(what) + '</span></div>');
       if (can) btn(row, cls === 'wait' ? 'amber' : 'ghost', label, function () { P.pick = { unit: x.id }; again(); });
     });
@@ -396,7 +397,7 @@
     }
 
     var cc = card(body, '', '<h4>Command board</h4>' +
-      '<div class="pv-row"><input id="pvName" class="text-tx" placeholder="Command name (street)" value="' +
+      '<div class="pv-row"><input id="pvName" class="pv-in" placeholder="Command name (street)" value="' +
       esc((c.name || '').replace(/ Command$/, '')) + '"><button class="pv-btn ghost" id="pvNameGo">Set</button></div>');
     var sg = BC.el('div', 'pv-grid three');
     BC.VOCAB.strategy.forEach(function (s) {

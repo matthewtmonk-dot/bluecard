@@ -204,6 +204,7 @@
           self.setStatus('online');
           m.subscribe(self.topic(self.isHost ? 'c' : 's'));
           m.subscribe(self.topic('e'));
+          m.subscribe(self.topic('a'));              /* live audio, device to device */
           /* announce ourselves so the host can seat us */
           self.send(self.isHost ? 'e' : 'c',
             { type: 'hello', from: self.me, host: self.isHost });
@@ -221,6 +222,7 @@
           var msg;
           try { msg = JSON.parse(text); } catch (e) { return; }
           if (!msg || msg.src === self.me) return;       // ignore our own echo
+          if (msg.type === 'pcm') { if (self.onAudio) self.onAudio(msg); return; }
           if (self.onPacket) self.onPacket(msg);
         };
         m.connect();
@@ -240,6 +242,7 @@
     toAll: function (obj) { return this.send('e', obj); },
     toHost: function (obj) { return this.send('c', obj); },
     state:  function (obj) { return this.send('s', obj); },
+    audio:  function (obj) { return this.send('a', obj); },
 
     setStatus: function (s) {
       this.status = s;

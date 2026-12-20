@@ -199,8 +199,9 @@
           u.workingSince = self.clock;
           BC.bus.emit('inPosition', u);
         } else {
-          /* ~5 plan-units a second puts a crew in position in 20–40 s */
-          var step = Math.min(d, 5);
+          /* a crew is in position in about half a minute; a quick hit from
+             the rig is quicker than stretching a line inside */
+          var step = Math.min(d, u.assignment && u.assignment.task === 'quick hit' ? 12 : 7);
           u.spot = { x: u.spot.x + dx / d * step, y: u.spot.y + dy / d * step };
         }
       }
@@ -508,6 +509,11 @@
           c.level++;
           self.note(c.label + ' — now ' + LEVEL_WORDS[c.level] + '.',
                     c.level >= 4 ? 'bad' : 'warn');
+          /* a fire that was knocked back and is coming up again is something
+             everybody on the fireground would see */
+          if (c.origin && c.level <= c.init && c.level >= 3)
+            self.say('SIM', 'Conditions change — the fire in the ' +
+                     c.label.split(',')[0].toLowerCase() + ' is building again.', 'priority');
           if (def.collapseAt && c.level >= def.collapseAt && !c.collapsed) {
             c.collapsed = true;
             self.say('SIM', def.collapseNote || (c.label + ' has failed.'), 'priority');
@@ -731,7 +737,7 @@
     var dupe = o.task.toLowerCase().indexOf(objLabel.toLowerCase()) >= 0;
     return o.task.charAt(0).toUpperCase() + o.task.slice(1) +
            (o.location ? ' ' + BC.taskPrep(o.task) + ' ' + o.location : '') +
-           '. Your objective is ' + (dupe ? o.objective : objLabel) + '.';
+           '. Your objective is ' + objLabel + '.';
   };
 
   Engine.prototype.readback = function (orderId, correct, spokenText) {

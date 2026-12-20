@@ -107,8 +107,12 @@
       var searcher = self.firstSearcher();
       if (!searcher || !self.runs(searcher.id)) return;
       self.later(2, function () {
+        var ems = Object.keys(eng.units).map(function (k) { return eng.units[k]; }).filter(function (x) {
+          return x.role === 'EMS' && x.status !== 'responding';
+        })[0];
         eng.say(searcher.label, searcher.label + ' to Command, we are out the ' +
-          'Alpha side with the victim, transferring to Rescue.', 'unit',
+          'Alpha side with ' + v.label.toLowerCase().replace(/ \(.*\)$/, '') + ', transferring to ' +
+          (ems ? ems.label : 'EMS') + '.', 'unit',
           { photo: 'img/lib/shared-removal.jpg' });
       });
     });

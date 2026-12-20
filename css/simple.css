@@ -58,7 +58,9 @@ table.resp td.resp-ctl .mini-btn{padding:3px 7px}
 .ear-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
 .ear-row span{font-size:11.5px;color:var(--ink3);min-width:92px}
 .pv-row{display:flex;gap:8px;align-items:center}
-.pv-row .text-tx{flex:1;min-width:0}
+.pv-row .text-tx,.pv-row .pv-in{flex:1;min-width:0}
+.pv-in{width:100%;background:var(--bg);border:1px solid var(--line2);border-radius:9px;padding:11px 12px;color:var(--ink);font-size:16px}
+.pv-in:focus{outline:2px solid var(--blue);border-color:transparent}
 
 /* ── the ride in ── */
 .approach{position:absolute;inset:0;z-index:6;background:#05080f;display:flex;flex-direction:column}
@@ -167,4 +169,14 @@ details.pv-card summary{cursor:pointer;font-weight:700;font-size:13.5px}
 .pv-unit .pv-btn{width:auto;flex:0 0 auto;margin:0;padding:10px 14px}
 .pv-unit.wait{border-color:#f59e0b}
 .pv-unit.dim b,.pv-unit.dim span{color:var(--ink3)}
-.pv-ol{margin:0 0 8px;padding-left:20px;font-size:13px;line-height:1.5;color:var(--ink2)}
+
+/* somebody is transmitting right now */
+.on-air{position:fixed;top:58px;left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;
+  background:#b91c1c;color:#fff;font-weight:700;font-size:13px;padding:6px 14px 6px 28px;border-radius:999px;
+  box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap}
+.on-air::before{content:'';position:absolute;left:11px;top:50%;width:9px;height:9px;margin-top:-4.5px;
+  border-radius:50%;background:#fff;animation:pvpulse 1s infinite}
+
+/* the card column never scrolls sideways, whatever shape the screen is */
+#play.simple #actBody{overflow-x:hidden}
+.pv-card{min-width:0;overflow-wrap:anywhere}

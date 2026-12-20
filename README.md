@@ -504,3 +504,53 @@ originals; it only reads them.
 Where a side has no picture for the stage the fire is at, the app shows the
 written description instead. The other two houses still use pictures derived
 from one photograph (`tools/make-stages.py`).
+
+## How a session runs with one to four people
+
+Seats fill in a fixed order as people scan the code: **Command** (first due),
+then the **battalion chief**, then **second due**, then **third due**. The
+instructor can move anyone from the room card. Every seat without a person is
+run by the computer, so the same drill works with one trainee or a full crew.
+
+Whoever is in charge works by voice and taps to keep the board in step:
+
+1. **Step 1, initial radio report.** Say it, then record the command name, the
+   strategy and what your own crew is doing, and tap *Initial report given*.
+2. **Step 2, follow-up report.** Say it, tap the accountability side, tap
+   *Follow-up given*.
+3. **Your companies.** Each unit shows as it arrives. Tap it, pick the tactic
+   and the place. A computer-run crew repeats the order back, goes to work and
+   reports on its own: water on the fire, knocked down, fire out, all clear,
+   low air. A crew with a person in it just has its phone updated.
+4. **Benchmarks** come up as cards when they are reached.
+5. **Transfer.** When the chief is on scene, tap *Rundown given* and *CAN
+   given*. A person in the chief's seat taps *I have assumed command*; a
+   computer-run chief takes it on its own.
+
+## How the fire behaves
+
+- Nothing changes until the first unit is on scene.
+- Water on a compartment knocks it back and stops it spreading. A fire-control
+  crew follows the fire to whatever is still burning.
+- A fire that has been knocked right down stays down. One left at "smoke under
+  pressure" comes back.
+- A **quick hit** takes about forty seconds, knocks the main fire back two
+  levels and holds everything for about four minutes. It does not put it out.
+- **Fire pace** on the setup screen: Relaxed (the default) loses the two-story
+  house about sixteen minutes after arrival if nobody does anything; Standard
+  about ten.
+
+## Air, recycle and rehab
+
+A cylinder is 15 minutes of work by default, on a clock that runs twice as
+fast. Recycle is set at 10 minutes of real time (5 in the drill) and rehab at
+20 (10 in the drill). The recycle figure is an estimate, not a standard: change
+`recycleMin` in `js/engine.js` if your department times it differently.
+
+## Live radio
+
+With the built-in radio, a transmission is heard on every other device while
+the button is held, about half a second behind, at telephone quality. The
+recording still arrives afterwards for the log and replay; a device that heard
+it live does not play it twice, and one that could not play it live gets the
+recording instead. Department-radio mode sends no audio at all.

@@ -299,6 +299,9 @@
     if (this.eng && this.eng.cfg.radio === 'real' && !this.isHost) return;
     if (!entry.clip) { BC.Radio.speak(entry.text); return; }
     if (BC.Radio.isMine(entry.clip)) return;
+    /* heard it live as it was said: keep the recording for replay, do not
+       play it a second time */
+    if (entry.clip.tx && BC.Radio.heardLive[entry.clip.tx]) { BC.Radio.store(entry.n, entry.clip); return; }
     if (BC.Radio.store(entry.n, entry.clip)) BC.Radio.enqueue(entry.n);
   };
 
@@ -819,6 +822,28 @@
     } else {
       hint.textContent = 'Tap once to enable the microphone, then hold to talk.';
     }
+    /* live audio: out as it is spoken, in as it arrives */
+    BC.Radio.onLive = function (pkt) {
+      if (!BC.Net.mqtt || self.eng.cfg.radio === 'real') return;
+      pkt.type = 'pcm';
+      pkt.from = self.role === 'proctor' && !self.seat ? 'Instructor'
+        : (self.eng.units[self.seat] ? self.eng.units[self.seat].label : '');
+      BC.Net.audio(pkt);
+    };
+    BC.Net.onAudio = function (m) {
+      if (!self.eng || self.eng.cfg.radio === 'real') return;
+      BC.Radio.liveIn(m);
+    };
+    var onAir = $('#onAir');
+    if (!onAir) {
+      onAir = BC.el('div', 'on-air'); onAir.id = 'onAir'; onAir.hidden = true;
+      $('#play').appendChild(onAir);
+    }
+    BC.bus.on('liveStart', function (d) {
+      onAir.textContent = (d.from || 'Radio') + ' — on the air'; onAir.hidden = false;
+    });
+    BC.bus.on('liveEnd', function () { if (!Object.keys(BC.Radio.rx).length) onAir.hidden = true; });
+
     BC.Radio.onClip = function (clip) {
       var label = self.role === 'proctor' ? 'PROCTOR'
         : (self.eng.units[self.seat] ? self.eng.units[self.seat].label : 'UNIT');
@@ -830,7 +855,7 @@
       ev.preventDefault();
       if (!BC.Radio.micReady) {
         BC.Radio.requestMic().then(function (ok) {
-          hint.textContent = ok ? 'Hold to talk. Release to send.'
+          hint.textContent = ok ? 'Hold to talk. Everyone hears you as you speak.'
             : 'Microphone refused — typing works, or use real radios.';
         });
         return;
