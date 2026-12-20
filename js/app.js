@@ -95,8 +95,9 @@
         '<option value="test">Test — same controls, no hints</option>' +
         '</select></div>' +
         '<p class="hint">You are the first-arriving officer. Everyone else is run by the ' +
-        'computer: they read back, and they tell you what ' +
-        'they find. Give orders by picking a unit, a task, a location and an objective.</p>' +
+        'computer. Say each report and order out loud, as you would on the radio, then tap ' +
+        'the unit, the tactic and the place so it happens. Crews answer in text and report ' +
+        'what they find.</p>' +
         '<div class="btn-row" style="margin-top:14px"><button class="btn" id="go">Start</button></div>';
       this.wireBlurb();
       $('#go').onclick = function () {
@@ -150,7 +151,8 @@
 
   App.startSolo = function (scnId, promptLevel) {
     this.mode = 'solo'; this.isHost = true;
-    var e = this.makeEngine(scnId, promptLevel);
+    /* same say-it-then-tap cards the phones use: no order form to fill in */
+    var e = this.makeEngine(scnId, promptLevel, { simple: true });
     this.seat = e.scn.units.filter(function (u) { return u.isCommand; })[0].id;
     this.role = 'command';
     this.ai.takeAll([this.seat]);
@@ -294,6 +296,8 @@
      we already heard it when we said it. */
   App.hearEntry = function (entry) {
     if (!entry || entry.quiet) return;         // somebody said that one themselves
+    /* practising alone: a crew's repeat-back and Central's echo are shown, not spoken */
+    if (this.mode === 'solo' && (entry.readback || entry.from === 'DISPATCH' && this.eng.clock > 5)) return;
     /* On department radios the phones stay silent. The instructor's own screen
        can still read the computer-run units aloud if Voice is switched on. */
     if (this.eng && this.eng.cfg.radio === 'real' && !this.isHost) return;
