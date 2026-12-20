@@ -22,6 +22,20 @@ MAP = {
     'Yellow hydrant, distant smoke column': 'two-story-ap1',
     'Distant House Fire on a Florida Street': 'two-story-ap2',
     'Garage Fire Engulfs a Florida Home': 'two-story-ap3',
+    # House B, single-story (items 14-26)
+    'Yellow stucco home with side-gable roof': 'single-story-alpha-clean',
+    'Flames and Smoke Over Garage Roof': 'single-story-alpha-s2',
+    'Soft smoke drifting from a Florida home': 'single-story-alpha-s1',
+    'Garage and Roof Fire Snapshot': 'single-story-alpha-s3',
+    'Fire-ravaged Florida home with collapsed roof': 'single-story-alpha-s4',
+    'Soaked Garage Fire Aftermath': 'single-story-alpha-s0',
+    'Yellow Gable House with Roofline Smoke': 'single-story-bravo-s2',
+    "Florida home's rear garage fire": 'single-story-charlie-s2',
+    'Garage Fire at the Gable End': 'single-story-delta-s2',
+    'Central Florida house with rising smoke': 'single-story-ap0',
+    'Yellow hydrant, distant smoke': 'single-story-ap1',
+    'Yellow hydrant, house fire ahead': 'single-story-ap2',
+    'Yellow Stucco Home with Garage Roof Fire': 'single-story-ap3',
 }
 src = sys.argv[1]
 out = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'img')

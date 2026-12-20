@@ -26,34 +26,67 @@ BC.scenario({
     sizeUnscored: true
   },
 
+  /* Every picture of this house is a generated photograph of the same
+     building. The Alpha picture follows how far the fire has got: garage and
+     the roof over it is s2, fire over the middle of the house is s3, the
+     building going is s4, and a knocked-down fire shows the wet, charred s0.
+     approach: the four ride-in pictures, <base>0 to <base>3. */
+  stageBy: 'spread',
+  approach: { base: 'img/single-story-ap' },
+
   views: {
     A: { name: 'Alpha', label: 'Alpha / front',
-         img: 'img/single-story-alpha.jpg', imgSm: 'img/single-story-alpha-sm.jpg',
+         img: 'img/single-story-alpha-s2.jpg', imgSm: 'img/single-story-alpha-s2-sm.jpg',
          stages: 'img/single-story-alpha',
          desc: 'Small one-story single-family, stucco over frame, asphalt shingle, attached ' +
                'two-car garage on the Delta end. Working fire in the garage with fire through ' +
-               'the roof directly over it. Light smoke pushing from the eaves the full length ' +
-               'of the Alpha side — the attic is common. Front door closed, no occupants visible.',
+               'the roof directly over it; the garage door is closed. Light smoke pushing from ' +
+               'the eaves the full length of the Alpha side — the attic is common. Front door ' +
+               'closed, no occupants visible.',
          fx: [
-           { x: 0.70, y: 0.52, r: 0.12 },                          // garage opening
-           { x: 0.72, y: 0.27, r: 0.10 },                          // through the roof
-           { x: 0.66, y: 0.10, r: 0.12, kind: 'smoke', drift: 10 } // column
+           { x: 0.77, y: 0.37, r: 0.07 },                          // through the roof
+           { x: 0.66, y: 0.16, r: 0.14, kind: 'smoke', drift: 10 } // column
          ],
          reveals: ['problem', 'problemLocation', 'height', 'occupancy', 'attic'] },
-    B: { name: 'Bravo', label: 'Bravo / left', img: null,
+    B: { name: 'Bravo', label: 'Bravo / left',
+         /* only the working-fire picture exists so far; it also stands in
+            for smoke showing and for the fire extending */
+         img: 'img/single-story-bravo-s2.jpg', imgSm: 'img/single-story-bravo-s2-sm.jpg', baked: true,
+         photoStages: [1, 2, 3],
+         fx: [{ x: 0.50, y: 0.22, r: 0.14, kind: 'smoke', drift: 8 }],
          desc: 'Clear walk down the Bravo side. Nothing showing on the wall. Light smoke ' +
                'from the eave line the whole way, which again tells you the attic is common. ' +
                'Two bedroom windows, both closed. Air conditioner at the Bravo/Charlie corner.',
          reveals: [] },
-    C: { name: 'Charlie', label: 'Charlie / rear', img: null,
+    C: { name: 'Charlie', label: 'Charlie / rear',
+         img: 'img/single-story-charlie-s2.jpg', imgSm: 'img/single-story-charlie-s2-sm.jpg', baked: true,
+         photoStages: [2, 3],
+         fx: [
+           { x: 0.14, y: 0.34, r: 0.06 },                          // roof edge, Delta end
+           { x: 0.12, y: 0.16, r: 0.12, kind: 'smoke', drift: 8 }
+         ],
+         descOut: 'Fire is knocked down. The roof edge at the Delta end is burned through. ' +
+                  'Light smoke and steam. Rear slider is open, chain-link gate unlatched.',
          desc: 'Rear slider standing open with light smoke lazily pushing out of it. ' +
-               'Chain-link fence, gate unlatched. Nothing showing from the roof on this end. ' +
+               'Chain-link fence, gate unlatched. Fire is through the roof at the Delta end ' +
+               'only; nothing showing from the roof over the rest of the house. ' +
                'The fire has not reached the Charlie half of the attic yet.',
          reveals: ['charlie'] },
-    D: { name: 'Delta', label: 'Delta / right', img: null,
-         desc: 'The fire side. Garage fully involved, fire out through the roof above it ' +
-               'and laying over toward Charlie in the wind. Heavy fire in the attic at ' +
-               'this end. Power service drop attaches on this wall above the fire.',
+    D: { name: 'Delta', label: 'Delta / right',
+         img: 'img/single-story-delta-s2.jpg', imgSm: 'img/single-story-delta-s2-sm.jpg', baked: true,
+         photoStages: [2, 3, 4],
+         fx: [
+           { x: 0.56, y: 0.58, r: 0.07 },                          // garage window
+           { x: 0.55, y: 0.14, r: 0.12 },                          // gable vent and roof
+           { x: 0.86, y: 0.20, r: 0.14, kind: 'smoke', drift: 12 }
+         ],
+         descOut: 'Fire is knocked down on the Delta side. The garage window is burned out and ' +
+                  'the gable is charred. Steam and light smoke. The service drop and the ' +
+                  'electric meter are on this wall.',
+         desc: 'The fire side. Garage fully involved, fire out the garage window and the ' +
+               'gable vent, through the roof above it and laying over toward Charlie in the ' +
+               'wind. Heavy fire in the attic at this end. Power service drop attaches on ' +
+               'this wall above the fire, with the electric meter below it.',
          hazard: 'Service drop over the fire on the Delta wall.',
          reveals: ['attic'] }
   },
