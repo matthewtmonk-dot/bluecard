@@ -590,3 +590,36 @@ two-story has a second floor and a first floor). A victim belongs to one area.
 
 Areas hold a list of `elements`. Victims are the only kind today; the list is
 there so other things a crew must deal with can be added to a floor later.
+
+## What this trainer is for
+
+The first five minutes, for the person in command: initial report, follow-up,
+assigning the next two companies, keeping track of them, and the transfer to
+the chief. It is not a tactics simulator. The tactics are a short fixed list:
+fire control, primary search, on deck, quick hit, booster back-up, water
+supply, roof report, ventilation, plus recycle. No divisions, no overhaul.
+
+The drill ends on its own when the fire is under control, every floor is all
+clear and the chief has command.
+
+## Coach and Test
+
+- **Coach** shows Command where things stand: countdowns to each benchmark,
+  which floors are searched, what each company is doing and its air.
+- **Test** hides all of that. Command gets the buttons to assign companies and
+  the benchmark cards, and has to keep track from the radio and the board.
+
+## What is really happening (instructor only)
+
+The instructor screen has a table of the truth: fire control, each floor's
+search (not started, in progress, interrupted, complete), each victim, water
+supply, on deck, who is recycling and for how long, who is standing around
+with no assignment, and who has command. Compare it with what Command says in
+the rundown and the CAN.
+
+## Roof report and ventilation
+
+Both are timed jobs: the crew goes, does it, reports and is available. The
+roof report describes the roof from the state of the attic. Ventilation makes
+every search 50% faster once it is complete; that figure is a game setting,
+not a standard (`stepVictims` in `js/engine.js`).

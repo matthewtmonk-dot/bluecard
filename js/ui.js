@@ -954,6 +954,7 @@
     stack.appendChild(end);
     c.appendChild(stack);
 
+    this.blockStatus(body);
     this.blockUnitList(body);
     if (e.cfg.simple) this.blockByEar(body);
 
@@ -967,6 +968,18 @@
     inj.appendChild(grid);
 
     this.blockRubric(body);
+  };
+
+  /* The truth, for the instructor only: what is really done, half done and
+     not started, and who is on it. Compare it with what Command says. */
+  UI.blockStatus = function (body) {
+    var e = this.eng, b = block(body, 'What is really happening', 'instructor only');
+    var h = '<table class="truth"><tr><th>Objective</th><th>Status</th><th>Company</th></tr>';
+    e.objectives().forEach(function (r) {
+      h += '<tr class="' + (r.tone || '') + '"><td>' + esc(r.what) + '</td><td>' + esc(r.status) +
+           '</td><td>' + esc(r.who) + '</td></tr>';
+    });
+    b.insertAdjacentHTML('beforeend', h + '</table>');
   };
 
   UI.blockUnitList = function (body) {

@@ -96,7 +96,7 @@
     var o = BC.VOCAB.objective.filter(function (x) { return x.code === code; })[0];
     /* the medic unit's two jobs are not board objectives, so they are kept
        out of the board's own list */
-    return o ? o.label : ({ 'RH': 'rehab', 'PC': 'patient care' })[code] || code;
+    return o ? o.label : ({ 'RH': 'rehab', 'PC': 'patient care', 'RR': 'roof report' })[code] || code;
   };
 
   /* ── The 19-line scoring sheet ──────────────────────────────────────

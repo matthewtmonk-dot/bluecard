@@ -22,12 +22,12 @@
   P.TACTICS = [
     { label: 'Fire control',  sub: 'attack line',            task: 'stretch an attack line', obj: 'F/C' },
     { label: 'Primary search', sub: '',                      task: 'primary search',         obj: 'P/S' },
-    { label: 'Booster back-up', sub: 'then primary search',  task: 'booster back-up',        obj: 'P/S' },
-    { label: 'Back-up line',  sub: '',                       task: 'back up line',           obj: 'F/C' },
     { label: 'On deck',       sub: '',                       task: 'on deck as the RIT',     obj: 'O/D' },
-    { label: 'Water supply',  sub: '',                       task: 'establish water supply', obj: 'W/S' },
     { label: 'Quick hit',     sub: 'from outside',           task: 'quick hit',              obj: 'F/C' },
-    { label: 'Ventilation',   sub: 'loss control',           task: 'horizontal ventilation', obj: 'L/C' }
+    { label: 'Booster back-up', sub: 'then primary search',  task: 'booster back-up',        obj: 'P/S' },
+    { label: 'Water supply',  sub: '',                       task: 'establish water supply', obj: 'W/S' },
+    { label: 'Roof report',   sub: '',                       task: 'give a roof report',     obj: 'RR', at: 'the roof' },
+    { label: 'Ventilation',   sub: 'helps the search',       task: 'horizontal ventilation', obj: 'L/C' }
   ];
 
   /* The medic unit is not given a hose line. */
@@ -261,16 +261,26 @@
   P.coming = function (body, e, u, boss) {
     var lines = [], a = u.assignment, shot = '';
     if (u.status === 'moving' && a) lines.push('<b>Getting in position</b> — ' + clockish(e.etaInPosition(u)));
-    if (u.status === 'working' && a && a.task !== 'quick hit' && P.SHOTS[a.objective])
-      shot = '<img class="pv-shot" alt="" src="img/lib/' + P.SHOTS[a.objective] + '.jpg">';
+    var pic = '';
+    if (a && (u.status === 'moving' || u.status === 'working')) {
+      var inside = (a.objective === 'F/C' || a.objective === 'P/S') && a.task !== 'quick hit';
+      if (u.carrying) pic = (e.victims[u.carrying] && e.victims[u.carrying].removeT < 10) ? 'ranch-found' : 'shared-removal';
+      else if (u.status === 'moving') pic = inside ? 'ranch-entry' : '';
+      else if (a.task === 'give a roof report') pic = 'ranch-roof';
+      else if (a.task !== 'quick hit') pic = P.SHOTS[a.objective] || '';
+    }
+    if (pic) shot = '<img class="pv-shot" alt="" src="img/lib/' + pic + '.jpg">';
+    var tEta = a ? e.taskEta(u) : null;
+    if (tEta != null && u.status === 'working') lines.push('<b>Done</b> — ' + clockish(tEta));
+    var testing = e.promptLevel !== 'coach';
     if (u.status === 'recycle') shot = '<img class="pv-shot" alt="" src="img/lib/shared-scba.jpg">';
     if (u.status === 'rehab') shot = '<img class="pv-shot" alt="" src="img/lib/shared-rehab.jpg">';
     e.forecast().forEach(function (f) {
       var mine = (f.id === 'search' && a && a.objective === 'P/S' && a.area === f.area) ||
                  (f.id === 'quickhit' && f.unit === u.id) ||
                  ((f.id === 'water' || f.id === 'knockdown' || f.id === 'control') && a && a.objective === 'F/C');
-      if (!boss && !mine) return;
-      if (f.sec == null && !boss) return;
+      if (!mine && (!boss || testing)) return;
+      if (f.sec == null && (!boss || testing)) return;
       lines.push('<b>' + esc(f.text) + '</b> — ' + (f.sec == null ? esc(f.why)
         : clockish(f.sec) + (f.atLeast ? ', if nobody is found' : '')));
     });
@@ -305,6 +315,14 @@
       btn(c1, 'ghost', 'Back', function () { P.pick = null; again(); });
       return;
     }
+    if (pk.tactic.at) {
+      var t0 = pk.tactic; P.pick = null;
+      if (pk.irr) P.irr.t = { task: t0.task, obj: t0.obj, label: t0.label, location: t0.at };
+      else if (pk.unit === u.id) send({ kind: 'selfAssign', unitId: u.id, task: t0.task, location: t0.at, objective: t0.obj });
+      else send({ kind: 'assign', to: pk.unit, task: t0.task, location: t0.at, objective: t0.obj });
+      again();
+      return;
+    }
     var c2 = card(body, '', '<h4>' + esc(who) + ' — ' + esc(pk.tactic.label.toLowerCase()) + ' — where?</h4>');
     var grid = BC.el('div', 'pv-grid');
     var places = locations(e);
@@ -315,7 +333,7 @@
     places.forEach(function (loc) {
       var ar = pk.tactic.obj === 'P/S' && Object.keys(e.search.areas).map(function (k) {
         return e.search.areas[k]; }).filter(function (z) { return z.label === loc; })[0];
-      var tag = !ar ? '' : ar.done ? ' — all clear' : ar.progress ? ' — not finished' : ' — not searched';
+      var tag = (!ar || e.promptLevel !== 'coach') ? '' : ar.done ? ' — all clear' : ar.progress ? ' — not finished' : ' — not searched';
       btn(grid, 'ghost', loc.replace(/^the /, '') + tag, function () {
         var t = pk.tactic;
         P.pick = null;
@@ -429,6 +447,10 @@
         can = true; label = 'Change';
       } else if (x.role === 'EMS') { what = 'on scene, staged'; can = true; }
       else { what = 'on scene, waiting for an assignment'; cls = 'wait'; can = true; }
+      if (e.promptLevel !== 'coach' && s !== 'responding' && !pend) {
+        /* being tested: you keep track of who is doing what, the screen does not */
+        what = x.isChief ? 'on scene' : 'on scene'; cls = ''; label = 'Assign'; can = !x.isChief;
+      }
       var row = card(body, 'pv-unit ' + cls, '<div><b>' + esc(x.label) + '</b><span>' + esc(what) + '</span></div>');
       if (can) btn(row, cls === 'wait' ? 'amber' : 'ghost', label, function () { P.pick = { unit: x.id }; again(); });
     });

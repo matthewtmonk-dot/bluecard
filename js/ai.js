@@ -120,6 +120,25 @@
       });
     });
 
+    BC.bus.on('taskDone', function (d) {
+      if (!live() || !self.runs(d.unit.id)) return;
+      var u = d.unit;
+      self.later(2, function () {
+        var line;
+        if (d.task === 'give a roof report') {
+          var at = eng.fire.comps.attic, lv = at ? at.level : 0;
+          line = u.label + ' to Command with a roof report. ' +
+            (lv >= 4 ? 'Fire is through the roof. Nobody should be working under it.'
+             : lv >= 3 ? 'Heavy smoke from the eaves and the roof is spongy. We have fire in the attic.'
+             : lv >= 1 ? 'Smoke from the eaves and gable vents, the roof is holding. Check the attic.'
+             : 'The roof is intact, no smoke or fire showing from it.') + ' ' + u.label + ' is available.';
+        } else {
+          line = u.label + ' to Command, ventilation is complete on ' + d.location + '. ' + u.label + ' is available.';
+        }
+        eng.say(u.label, line, 'unit');
+      });
+    });
+
     BC.bus.on('searchAreaDone', function (d) {
       if (!live()) return;
       var u = d.units.filter(function (x) { return self.runs(x.id); })[0];

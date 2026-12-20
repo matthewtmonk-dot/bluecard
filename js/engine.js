@@ -108,6 +108,7 @@
     });
 
     /* search areas and what is in each one */
+    this.vented = null; this.wrapAt = null;
     this.search = { areas: {} };
     var adefs = scn.searchAreas || [{ id: 'all', label: 'the interior', sec: 240 }];
     adefs.forEach(function (d) {
@@ -182,7 +183,7 @@
     this.clock++;
     this.stepUnits();
     this.stepAir();
-    this.stepOrders();
+    this.stepOrders(); this.stepTasks();
     this.stepFire(); this.markPeaks();
     this.stepVictims();
     this.stepBenchmarks();
@@ -642,7 +643,7 @@
         self.release(u.id);
         return;
       }
-      a.progress++;
+      a.progress += (self.vented ? 1.5 : 1);
       a.elements.forEach(function (el) {
         if (u.carrying || el.kind !== 'victim') return;
         var v = self.victims[el.id];
@@ -916,7 +917,7 @@
     var dupe = o.task.toLowerCase().indexOf(objLabel.toLowerCase()) >= 0;
     return o.task.charAt(0).toUpperCase() + o.task.slice(1) +
            (o.location ? ' ' + BC.taskPrep(o.task) + ' ' + o.location : '') +
-           '. Your objective is ' + objLabel + '.';
+           (dupe ? '.' : '. Your objective is ' + objLabel + '.');
   };
 
   Engine.prototype.readback = function (orderId, correct, spokenText) {
@@ -933,6 +934,105 @@
       (dupe ? '' : ', ' + objWord) + '.');
     this.say(u.label, txt, 'unit', { orderId: o.id, readback: true, correct: correct });
     BC.bus.emit('orderReadback', o);
+  };
+
+  /* Short jobs that simply take a while and then report: a roof report and
+     ventilation. Nobody steers them; the crew goes, does it, and is available
+     again. Ventilation is worth something: a vented building is searched
+     faster. The durations are drill-clock seconds and are estimates. */
+  var TIMED = { 'give a roof report': 45, 'horizontal ventilation': 60, 'vertical ventilation': 90 };
+  Engine.prototype.stepTasks = function () {
+    var self = this;
+    Object.keys(this.units).forEach(function (id) {
+      var u = self.units[id], a = u.assignment;
+      if (!a || u.status !== 'working' || !TIMED[a.task] || u.workingSince == null) return;
+      if (self.clock - u.workingSince < TIMED[a.task]) return;
+      var done = { unit: u, task: a.task, location: a.location };
+      if (/ventilation/.test(a.task) && !self.vented) {
+        self.vented = self.clock;
+        self.note('Ventilation is complete. Crews searching will move faster.', 'good');
+      }
+      self.release(id);
+      BC.bus.emit('taskDone', done);
+    });
+    /* the drill is over when the fire is under control, every floor is clear
+       and the chief has command (or there is no chief coming) */
+    var bm = this.benchmarks, hasChief = Object.keys(this.units).some(function (k) { return self.units[k].isChief; });
+    if (bm.control.reachedAt && bm.allclear.reachedAt && (!hasChief || this.command.transferredTo)) {
+      this.wrapAt = this.wrapAt || this.clock + 45;
+      if (this.clock >= this.wrapAt)
+        this.finish('Fire under control, primary all clear' + (hasChief ? ', command transferred.' : '.'));
+    }
+  };
+  Engine.prototype.taskEta = function (u) {
+    var a = u.assignment;
+    if (!a || !TIMED[a.task]) return null;
+    return this.etaInPosition(u) + Math.max(0, TIMED[a.task] - (u.workingSince == null ? 0 : this.clock - u.workingSince));
+  };
+
+  /* What is actually true right now. Only the instructor is shown this; the
+     incident commander has to build the same picture from the radio. */
+  Engine.prototype.objectives = function () {
+    var self = this, rows = [], f = this.fire, bm = this.benchmarks;
+    var units = Object.keys(this.units).map(function (k) { return self.units[k]; });
+    function on(test) {
+      return units.filter(function (u) {
+        return (u.status === 'working' || u.status === 'moving') && u.assignment && test(u);
+      });
+    }
+    function names(list) { return list.map(function (u) { return u.label; }).join(', ') || '—'; }
+    function left(t) { t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }
+
+    var fc = on(function (u) { return u.objective === 'F/C'; });
+    var worst = 0; Object.keys(f.comps).forEach(function (k) { worst = Math.max(worst, f.comps[k].level); });
+    rows.push({ what: 'Fire control', who: names(fc),
+      status: this.ended && bm.loss && bm.loss.reachedAt ? 'Building lost' : bm.control.reachedAt ? 'Under control'
+        : bm.knockdown.reachedAt ? 'Knocked down' : bm.water.reachedAt ? 'Water on the fire'
+        : fc.length ? 'Crew getting in position' : 'Not started',
+      tone: bm.control.reachedAt ? 'good' : fc.length ? '' : 'bad' });
+
+    Object.keys(this.search.areas).forEach(function (k) {
+      var a = self.search.areas[k];
+      var crews = on(function (u) { return u.objective === 'P/S' && u.assignment.area === k; });
+      var free = crews.filter(function (u) { return !u.carrying; });
+      rows.push({ what: 'Primary search, ' + a.label.replace(/^the /, ''), who: names(crews),
+        status: a.done ? 'Complete' : free.length ? 'In progress, ' + Math.round(100 * a.progress / a.sec) + '%'
+          : a.progress ? 'Interrupted at ' + Math.min(99, Math.round(100 * a.progress / a.sec)) + '%' : 'Not started',
+        tone: a.done ? 'good' : free.length ? '' : 'bad' });
+    });
+
+    Object.keys(this.victims).forEach(function (k) {
+      var v = self.victims[k], c = self.carrierOf(v);
+      rows.push({ what: v.label.replace(/ \(.*\)$/, ''),
+        who: v.status === 'removed' ? (self.units[v.removedBy] || {}).label || '—' : c ? c.label : '—',
+        status: v.status === 'inside' ? 'Undiscovered, ' + v.where.replace(/^the /, '')
+          : v.status === 'located' ? (c ? 'Found, being removed' : 'Found, nobody with them')
+          : v.status === 'removed' ? 'Removed' : 'Did not survive',
+        tone: v.status === 'removed' ? 'good' : v.status === 'deceased' || (v.status === 'located' && !c) ? 'bad' : '' });
+    });
+
+    var ws = on(function (u) { return u.objective === 'W/S'; });
+    rows.push({ what: 'Water supply', who: names(ws),
+      status: ws.some(function (u) { return u.status === 'working'; }) ? 'Established' : ws.length ? 'Being set up' : 'Unassigned',
+      tone: ws.length ? 'good' : '' });
+    var od = on(function (u) { return u.objective === 'O/D'; });
+    rows.push({ what: 'On deck', who: names(od), status: od.length ? 'Filled' : 'Unfilled', tone: od.length ? 'good' : '' });
+    if (this.vented) rows.push({ what: 'Ventilation', who: '—', status: 'Complete', tone: 'good' });
+
+    units.forEach(function (u) {
+      if (u.status === 'recycle' || u.status === 'rehab')
+        rows.push({ what: u.status === 'recycle' ? 'Recycle' : 'Rehab', who: u.label,
+                    status: left(u.backAt - self.clock) + ' remaining', tone: '' });
+      else if (u.status === 'staged' && !u.isChief && u.role !== 'EMS' && !u.isCommand)
+        rows.push({ what: 'No assignment', who: u.label, status: 'Staged ' + left(self.clock - (u.idleSince || self.clock)), tone: 'bad' });
+    });
+    var holder = this.command.transferredTo ? this.units[this.command.transferredTo] :
+      units.filter(function (u) { return u.isCommand && u.status !== 'responding'; })[0];
+    rows.push({ what: 'Command', who: holder ? holder.label : '—',
+                status: (this.command.name || this.command.irr)
+                  ? (this.command.name || 'Established') + (this.command.transferredTo ? ', transferred' : '') : 'Not established',
+                tone: (this.command.name || this.command.irr) ? 'good' : 'bad' });
+    return rows;
   };
 
   Engine.prototype.stepOrders = function () {
@@ -1194,7 +1294,7 @@
       units: this.units, fire: this.fire, victims: this.victims,
       command: this.command, benchmarks: this.benchmarks, orders: this.orders,
       mayday: this.mayday, par: this.par, seq: this.seq,
-      search: this.search,
+      search: this.search, vented: this.vented || null,
       logLen: this.log.length
     };
   };
@@ -1214,6 +1314,7 @@
     this.command = s.command; this.benchmarks = s.benchmarks;
     this.orders = s.orders; this.mayday = s.mayday; this.par = s.par;
     if (s.search) this.search = s.search;
+    this.vented = s.vented || null;
     BC.bus.emit('state', this);
   };
 

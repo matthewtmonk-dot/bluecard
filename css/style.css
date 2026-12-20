@@ -391,3 +391,10 @@ input,select{font:inherit}
   .inject-grid{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* instructor-only status table */
+.truth{width:100%;border-collapse:collapse;font-size:12.5px}
+.truth th{text-align:left;font-weight:600;color:#8aa0c2;padding:3px 6px 5px 0;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.truth td{padding:5px 6px 5px 0;border-top:1px solid rgba(255,255,255,.07);vertical-align:top}
+.truth tr.good td:nth-child(2){color:#4ade80}
+.truth tr.bad td:nth-child(2){color:#fbbf24}
