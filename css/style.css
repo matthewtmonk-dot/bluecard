@@ -319,6 +319,10 @@ input,select{font:inherit}
   :root{ --topbar:50px; --tabbar:40px;
          --txbar:calc(88px + env(safe-area-inset-bottom)); }
 
+  /* keep notices clear of the transmit bar — you must always be able to see
+     the button you are about to key up with */
+  .toasts{bottom:calc(var(--txbar) + 8px)}
+
   .only-narrow{display:flex}
   .tabbar{display:flex}
   .layout{display:block;overflow:hidden;
