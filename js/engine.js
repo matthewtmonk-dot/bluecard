@@ -600,6 +600,7 @@
           v.status = 'removed';
           self.note(v.label + ' removed from the structure.', 'good');
           BC.bus.emit('victimOut', v);
+          self.emsTakesPatient(v);
         }
       }
       if (v.exposure >= def.exposureSec && v.status !== 'removed') {
@@ -610,6 +611,88 @@
         BC.bus.emit('victimLost', v);
       }
     });
+  };
+
+  /* A patient out of the building goes to the medic unit if one is on scene,
+     whatever it was doing: patient care comes before rehab. */
+  Engine.prototype.emsTakesPatient = function (v) {
+    var self = this, ems = null;
+    Object.keys(this.units).forEach(function (id) {
+      var u = self.units[id];
+      if (!ems && u.role === 'EMS' && u.status !== 'responding') ems = u;
+    });
+    if (!ems) return;
+    var loc = (ems.assignment && ems.assignment.location) || 'the Alpha side';
+    if (!ems.assignment || ems.assignment.task !== 'patient care') {
+      ems.assignment = { task: 'patient care', location: loc, objective: 'PC' };
+      ems.objective = 'PC'; ems.status = 'working'; ems.workingSince = this.clock;
+      ems.idleSince = null; ems.due = [];
+    }
+    BC.bus.emit('patientCare', { unit: ems, victim: v });
+  };
+
+  /* What is coming next and roughly when, so nobody has to guess when a
+     report is due. Seconds are estimates from the state right now. */
+  Engine.prototype.forecast = function () {
+    var self = this, out = [], bm = this.benchmarks, f = this.fire;
+    var units = Object.keys(this.units).map(function (k) { return self.units[k]; });
+    function travel(u) {
+      if (u.status !== 'moving' || !u.target || !u.spot) return 0;
+      var dx = u.target.x - u.spot.x, dy = u.target.y - u.spot.y;
+      return Math.ceil(Math.sqrt(dx * dx + dy * dy) / (u.assignment.task === 'quick hit' ? 12 : 7));
+    }
+    var fc = units.filter(function (u) {
+      return (u.status === 'working' || u.status === 'moving') && u.assignment && u.assignment.objective === 'F/C';
+    });
+    var ps = units.filter(function (u) {
+      return (u.status === 'working' || u.status === 'moving') && u.assignment && u.assignment.objective === 'P/S';
+    });
+    var comps = Object.keys(f.comps).map(function (k) { return f.comps[k]; });
+    var defs = {}; this.scn.compartments.forEach(function (d) { defs[d.id] = d; });
+    function knock(floor) {
+      var lines = fc.filter(function (u) { return u.assignment.task !== 'quick hit'; });
+      if (!lines.length) return null;
+      var t = 0;
+      comps.forEach(function (c) {
+        if (c.level > floor) t += (c.level - floor) * (defs[c.id].knockSec || 45) - (c.sup || 0);
+      });
+      var wait = Math.min.apply(null, lines.map(travel));
+      return Math.max(0, Math.round(t / lines.length) + wait);
+    }
+    if (!bm.water.reachedAt) {
+      if (fc.length && !f.waterProblem) out.push({ id: 'water', text: 'Water on the fire',
+        sec: Math.min.apply(null, fc.map(function (u) {
+          return u.status === 'moving' ? travel(u) + 15 : Math.max(0, 15 - (self.clock - u.workingSince));
+        })) });
+      else out.push({ id: 'water', text: 'Water on the fire', sec: null,
+        why: f.waterProblem ? 'there is a water problem' : 'nobody is on fire control yet' });
+    } else if (!bm.knockdown.reachedAt) {
+      var k1 = knock(1);
+      out.push({ id: 'knockdown', text: 'Fire knocked down', sec: k1,
+                 why: k1 == null ? 'no line is working on it' : '' });
+    } else if (!bm.control.reachedAt) {
+      var k0 = knock(0);
+      out.push({ id: 'control', text: 'Fire control', sec: k0,
+                 why: k0 == null ? 'no line is finishing it off' : '' });
+    }
+    if (!bm.allclear.reachedAt) {
+      var working = ps.filter(function (u) { return u.status === 'working'; }).length;
+      if (ps.length) out.push({ id: 'allclear', text: 'Primary all clear',
+        sec: Math.max(0, Math.ceil((241 - this.searchProgress) / Math.max(1, working || ps.length)) +
+             (working ? 0 : Math.min.apply(null, ps.map(travel)))), atLeast: true });
+      else out.push({ id: 'allclear', text: 'Primary all clear', sec: null, why: 'nobody is searching yet' });
+    }
+    units.forEach(function (u) {
+      if (u.assignment && u.assignment.task === 'quick hit' && (u.status === 'working' || u.status === 'moving'))
+        out.push({ id: 'quickhit', unit: u.id, text: 'Quick hit complete',
+                   sec: travel(u) + Math.max(0, 40 - (u.qh || 0)) });
+    });
+    return out;
+  };
+  Engine.prototype.etaInPosition = function (u) {
+    if (u.status !== 'moving' || !u.target || !u.spot) return 0;
+    var dx = u.target.x - u.spot.x, dy = u.target.y - u.spot.y;
+    return Math.ceil(Math.sqrt(dx * dx + dy * dy) / (u.assignment.task === 'quick hit' ? 12 : 7));
   };
 
   /* ── benchmarks ──────────────────────────────────────────────── */
@@ -1014,6 +1097,7 @@
       units: this.units, fire: this.fire, victims: this.victims,
       command: this.command, benchmarks: this.benchmarks, orders: this.orders,
       mayday: this.mayday, par: this.par, seq: this.seq,
+      searchProgress: this.searchProgress,
       logLen: this.log.length
     };
   };
@@ -1032,6 +1116,7 @@
     this.units = s.units; this.fire = s.fire; this.victims = s.victims;
     this.command = s.command; this.benchmarks = s.benchmarks;
     this.orders = s.orders; this.mayday = s.mayday; this.par = s.par;
+    if (s.searchProgress != null) this.searchProgress = s.searchProgress;
     BC.bus.emit('state', this);
   };
 

@@ -187,6 +187,13 @@
         });
       }
     });
+    BC.bus.on('patientCare', function (d) {
+      if (!live() || !self.runs(d.unit.id)) return;
+      self.later(5, function () {
+        eng.say(d.unit.label, d.unit.label + ' to Command, we have the patient. ' +
+                d.unit.label + ' is on patient care.', 'unit', { photo: 'img/lib/shared-medical.jpg' });
+      });
+    });
     BC.bus.on('quickHitDone', function (d) {
       if (!live() || !self.runs(d.unit.id)) return;
       self.later(1, function () {
@@ -201,13 +208,15 @@
       self.later(1, function () {
         var a = u.assignment, line;
         if (a.task === 'quick hit') line = u.label + ' to Command, we are hitting it from the outside.';
+        else if (a.objective === 'RH') line = u.label + ' to Command, rehab is set up on ' + a.location + '.';
+        else if (a.objective === 'PC') line = u.label + ' to Command, we are set up for patient care on ' + a.location + '.';
         else if (a.objective === 'F/C') line = u.label + ' to Command, we have water on the fire.';
         else if (a.objective === 'P/S') line = u.label + ' to Command, we are starting our primary.';
         else if (a.objective === 'W/S') line = u.label + ' to Command, we have a supply line established.';
         else if (a.objective === 'O/D') line = u.label + ' to Command, we are on deck on ' + a.location + '.';
         else line = u.label + ' to Command, we are in position on ' + a.location + '.';
         /* a picture of the thing just reported, where we have one */
-        var shot = { 'W/S': 'water', 'O/D': 'ondeck', 'L/C': 'aerial' }[a.objective];
+        var shot = { 'W/S': 'water', 'O/D': 'ondeck', 'L/C': 'aerial', 'RH': 'rehab', 'PC': 'medical' }[a.objective];
         eng.say(u.label, line, 'unit',
                 shot ? { photo: 'img/lib/shared-' + shot + '.jpg' } : null);
       });

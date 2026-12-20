@@ -554,3 +554,20 @@ the button is held, about half a second behind, at telephone quality. The
 recording still arrives afterwards for the log and replay; a device that heard
 it live does not play it twice, and one that could not play it live gets the
 recording instead. Department-radio mode sends no audio at all.
+
+## Knowing when a report is due
+
+Every phone has a **Coming up** card. For whoever is in charge it counts down
+to water on the fire, fire knocked down, fire control and the primary all
+clear, or says why one is not coming ("nobody is on fire control yet"). When
+one is reached, an *Announce it* card appears: that is the moment to say it.
+A crew sees how long until it is in position and a picture of what it is doing.
+The times are estimates from the state of the fire right now and move if crews
+are late, pulled off or run low on air.
+
+## Recycle and the medic unit
+
+Whoever is in charge can tap any company and choose **Send to recycle**. The
+medic unit has two jobs instead of the fire tactics: **Set up rehab** and
+**Patient care**. As soon as a victim is brought out, the medic unit on scene
+takes patient care on its own, whatever it was doing.

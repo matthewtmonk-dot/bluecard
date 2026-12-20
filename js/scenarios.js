@@ -78,7 +78,9 @@
     'give a roof report':       { ger: 'getting a roof report',          prep: 'from' },
     'booster back-up':          { ger: 'providing booster back-up',      prep: 'on' },
     'laddering the Charlie side': { ger: 'laddering the Charlie side',   prep: 'from' },
-    'establish water supply':   { ger: 'establishing water supply',      prep: 'from' }
+    'establish water supply':   { ger: 'establishing water supply',      prep: 'from' },
+    'set up rehab':             { ger: 'setting up rehab',               prep: 'on' },
+    'patient care':             { ger: 'taking patient care',            prep: 'on' }
   };
   BC.taskGer  = function (t) { return (BC.TASK_FORM[t] || {}).ger || t; };
   BC.taskPrep = function (t) { return (BC.TASK_FORM[t] || {}).prep || 'on'; };
@@ -92,7 +94,9 @@
 
   BC.objLabel = function (code) {
     var o = BC.VOCAB.objective.filter(function (x) { return x.code === code; })[0];
-    return o ? o.label : code;
+    /* the medic unit's two jobs are not board objectives, so they are kept
+       out of the board's own list */
+    return o ? o.label : ({ 'RH': 'rehab', 'PC': 'patient care' })[code] || code;
   };
 
   /* ── The 19-line scoring sheet ──────────────────────────────────────

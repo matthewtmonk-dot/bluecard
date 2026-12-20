@@ -180,3 +180,8 @@ details.pv-card summary{cursor:pointer;font-weight:700;font-size:13.5px}
 /* the card column never scrolls sideways, whatever shape the screen is */
 #play.simple #actBody{overflow-x:hidden}
 .pv-card{min-width:0;overflow-wrap:anywhere}
+
+/* what is coming next, and the crew's own view */
+.pv-next{border-color:#2f6df6}
+.pv-next p{margin:0 0 4px}
+.pv-shot{display:block;width:100%;height:120px;object-fit:cover;border-radius:8px;margin:0 0 9px}

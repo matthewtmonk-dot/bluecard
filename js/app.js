@@ -557,8 +557,20 @@
         break;
       }
       case 'recycle': {
-        var ru = e.units[(src === this.meId && a.unitId) ? a.unitId : who];
+        /* a crew sends itself; the instructor or whoever is in charge can send any crew */
+        var rboss = src === this.meId || (who && (e.command.transferredTo
+          ? e.command.transferredTo === who : !!(e.units[who] && e.units[who].isCommand)));
+        var ru = e.units[(rboss && a.unitId) ? a.unitId : who];
         if (!ru) break;
+        if (a.unitId && a.unitId !== who && rboss) {
+          var sent = e.exitToRecycle(ru.id);
+          if (sent) {
+            e.mark(cname, cname + ' to ' + ru.label + ', go to ' + (sent === 'rehab' ? 'rehab' : 'recycle') + '.');
+            if (this.ai.runs(ru.id)) e.say(ru.label, ru.label + ' copies, going to ' +
+              (sent === 'rehab' ? 'rehab' : 'recycle') + '.', 'unit', { photo: 'img/lib/shared-scba.jpg' });
+          }
+          break;
+        }
         var was = e.exitToRecycle(ru.id);
         if (was) {
           var rt = ru.label + ' to Command, we are coming out to ' +

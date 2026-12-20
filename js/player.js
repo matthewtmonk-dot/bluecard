@@ -30,6 +30,15 @@
     { label: 'Ventilation',   sub: 'loss control',           task: 'horizontal ventilation', obj: 'L/C' }
   ];
 
+  /* The medic unit is not given a hose line. */
+  P.EMS_TACTICS = [
+    { label: 'Set up rehab',  sub: 'for crews coming out', task: 'set up rehab',  obj: 'RH' },
+    { label: 'Patient care',  sub: 'take the patient',     task: 'patient care',  obj: 'PC' }
+  ];
+  /* what a crew is looking at once it is in position */
+  P.SHOTS = { 'F/C': 'ranch-attack', 'P/S': 'ranch-search', 'O/D': 'shared-ondeck',
+              'W/S': 'shared-water', 'RH': 'shared-rehab', 'PC': 'shared-medical' };
+
   P.active = function () { return !!(BC.App && BC.App.simple); };
 
   /* Did this person say it out loud themselves? Then keep it off the speaker. */
@@ -119,6 +128,9 @@
       card(body, '', '<h4>Exercise complete</h4><p>' + esc(e.endReason || '') + '</p>');
       return;
     }
+
+    /* ── what is coming, and when ── */
+    if (st !== 'responding' && (e.running || e.clock)) P.coming(body, e, u, boss);
 
     /* ── MAYDAY in progress, anybody's ── */
     if (e.mayday) {
@@ -236,9 +248,39 @@
     if (boss && !(opening && !c.irr)) P.bossBoard(body, e, u, coach, q);
   };
 
-  function tacticGrid(parent, onPick) {
+  function clockish(sec) {
+    if (sec <= 20) return sec <= 0 ? 'any moment' : 'in about ' + sec + ' seconds';
+    sec = Math.round(sec / 5) * 5;
+    return sec < 60 ? 'in about ' + sec + ' seconds'
+      : 'in about ' + Math.floor(sec / 60) + ':' + ('0' + (sec % 60)).slice(-2);
+  }
+
+  /* A card with no buttons on it, so it can tick every second without
+     disturbing anything else: the picture of what this crew is doing, how
+     long until it is in position, and when the next report will be due. */
+  P.coming = function (body, e, u, boss) {
+    var lines = [], a = u.assignment, shot = '';
+    if (u.status === 'moving' && a) lines.push('<b>Getting in position</b> — ' + clockish(e.etaInPosition(u)));
+    if (u.status === 'working' && a && a.task !== 'quick hit' && P.SHOTS[a.objective])
+      shot = '<img class="pv-shot" alt="" src="img/lib/' + P.SHOTS[a.objective] + '.jpg">';
+    if (u.status === 'recycle') shot = '<img class="pv-shot" alt="" src="img/lib/shared-scba.jpg">';
+    if (u.status === 'rehab') shot = '<img class="pv-shot" alt="" src="img/lib/shared-rehab.jpg">';
+    e.forecast().forEach(function (f) {
+      var mine = (f.id === 'allclear' && a && a.objective === 'P/S') || (f.id === 'quickhit' && f.unit === u.id) ||
+                 ((f.id === 'water' || f.id === 'knockdown' || f.id === 'control') && a && a.objective === 'F/C');
+      if (!boss && !mine) return;
+      if (f.sec == null && !boss) return;
+      lines.push('<b>' + esc(f.text) + '</b> — ' + (f.sec == null ? esc(f.why)
+        : clockish(f.sec) + (f.atLeast ? ', longer if they find someone' : '')));
+    });
+    if (!lines.length && !shot) return;
+    card(body, 'pv-next', shot + (lines.length ? '<h4>Coming up</h4><p>' + lines.join('</p><p>') + '</p>' +
+      (boss ? '<p class="pv-hint">A card appears when each one is reached. Announce it then.</p>' : '') : ''));
+  };
+
+  function tacticGrid(parent, onPick, list) {
     var g = BC.el('div', 'pv-grid');
-    P.TACTICS.forEach(function (t) {
+    (list || P.TACTICS).forEach(function (t) {
       btn(g, 'ghost', '', function () { onPick(t); }).innerHTML =
         '<b>' + esc(t.label) + '</b>' + (t.sub ? '<small>' + esc(t.sub) + '</small>' : '');
     });
@@ -253,7 +295,12 @@
     var who = pk.unit === u.id ? 'Your crew' : x.label;
     if (!pk.tactic) {
       var c1 = card(body, '', '<h4>' + esc(who) + ' — what is the assignment?</h4>');
-      tacticGrid(c1, function (t) { pk.tactic = t; again(); });
+      tacticGrid(c1, function (t) { pk.tactic = t; again(); }, x.role === 'EMS' ? P.EMS_TACTICS : null);
+      if (pk.unit !== u.id && x.role !== 'EMS' && !x.isChief) {
+        btn(c1, 'amber', 'Send to recycle', function () {
+          P.pick = null; send({ kind: 'recycle', unitId: x.id, quiet: true }); again();
+        });
+      }
       btn(c1, 'ghost', 'Back', function () { P.pick = null; again(); });
       return;
     }
