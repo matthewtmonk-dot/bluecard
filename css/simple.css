@@ -33,6 +33,7 @@ table.resp tr.dim{opacity:.5}
 table.resp .okc{color:#4ade80}
 table.resp .warnc{color:#fbbf24}
 table.resp td.resp-ctl{white-space:nowrap;width:1%}
+table.resp select{width:100%;background:var(--bg2);border:1px solid var(--line2);color:var(--ink);border-radius:6px;padding:6px 8px;font-size:13px}
 table.resp td.resp-ctl input{width:auto;margin-right:6px;vertical-align:middle}
 table.resp td.resp-ctl .mini-btn{padding:3px 7px}
 .roster-row{align-items:center}

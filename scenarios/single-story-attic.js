@@ -11,7 +11,7 @@ BC.scenario({
          'running the common attic. No occupant reported. The attic is the whole problem.',
 
   dispatch:
-    '{E14}, {E91}, {L11}, {B10}, {M1}, {E92} — structure fire, ' +
+    '{E14}, {E91}, {L11}, {B10}, {M151}, {E92} — structure fire, ' +
     '1420 Seaside Drive, cross of Halifax. Multiple callers reporting smoke and flames from ' +
     'the roof. No report of anyone trapped. Time out 09:12.',
 
@@ -116,9 +116,9 @@ BC.scenario({
         { on: 'enroute', at: 110, text: '{B10} responding, about five minutes out.' },
         { on: 'arrive', text: '{B10} to Command, on the scene. Are you ready for a transfer of command?' }
       ] },
-    { id: 'M1', arriveSec: 175,
+    { id: 'M151', arriveSec: 175,
       role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: '{M1} on the scene, staging on Alpha.' }] }
+      script: [{ on: 'arrive', text: '{M151} on the scene, staging on Alpha.' }] }
   ],
 
   injects: [

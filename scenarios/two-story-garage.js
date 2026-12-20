@@ -15,7 +15,7 @@ BC.scenario({
          'floor. One occupant reported. Bravo side is fenced. Your 360 will not complete.',
 
   dispatch:
-    '{E14}, {E91}, {L11}, {B10}, {M1}, {E92} — respond to a ' +
+    '{E14}, {E91}, {L11}, {B10}, {M151}, {E92} — respond to a ' +
     'structure fire, 4218 Palm Grove Lane, cross of Palmetto. Caller advises heavy fire ' +
     'in the garage and reports one occupant may still be inside. Time out 14:31.',
 
@@ -200,8 +200,8 @@ BC.scenario({
       ]
     },
     {
-      id: 'M1', arriveSec: 190, role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: '{M1} on the scene, staging on Alpha.' }]
+      id: 'M151', arriveSec: 190, role: 'EMS', seat: false,
+      script: [{ on: 'arrive', text: '{M151} on the scene, staging on Alpha.' }]
     }
   ],
 

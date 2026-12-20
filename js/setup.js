@@ -20,7 +20,7 @@
   /* ═════════════ the setup screen ═════════════ */
   App.hostSetup = function (p) {
     var self = this, sv = BC.store.get('hostSetup', {}) || {};
-    S.pin = null; S.rows = []; S.map = null; S.chief = ''; S.ems = '';
+    S.pin = null; S.rows = []; S.map = null; S.chief = ''; S.ems = ''; S.emsLate = 0; S.med = null;
     p.innerHTML = '<h3 style="margin:0 0 12px;font-size:16px">Run a session</h3>' +
       this.scenarioPicker(sv.scn) +
       field('Radio', select('radioPick', [
@@ -148,8 +148,19 @@
     });
     BC.Geo.driveTimes(S.pin, near).then(function (r) {
       S.live = r.live;
-      S.rows = near.map(function (st, i) { return { st: st, secs: r.secs[i], skip: !!st.sometimes, un: null, why: '' }; })
-                   .sort(function (a, b) { return a.secs - b.secs; });
+      S.rows = [];
+      near.forEach(function (st, i) {
+        /* one row per company: a station whose engine and ladder are staffed
+           apart sends both */
+        var line = (st.units || []).filter(function (x) { return LINE[x.type]; });
+        var list = st.both ? line : [line[0] || null];
+        list.forEach(function (un, k) {
+          S.rows.push({ st: st, secs: r.secs[i], skip: !!st.sometimes, base: un, promo: null, why: '',
+                        key: st.id + (k ? '#' + k : '') });
+        });
+      });
+      S.rows.sort(function (a, b) { return a.secs - b.secs; });
+      S.med = (A.medFor && A.medFor(S.pin, active()[0] && active()[0].st)) || null;
       orderRows();
       $('#pinMsg').textContent = r.live ? 'Drive times from the routing service.'
         : 'Routing service not reachable — these are straight-line estimates.';
@@ -178,16 +189,16 @@
   }
   var LINE = { engine: 1, ladder: 1, squad: 1 };
   function primary(st) {
-    return BC.Geo.unitsFor(st).filter(function (x) { return LINE[x.type]; })[0] || null;
+    return (st.units || []).filter(function (x) { return LINE[x.type]; })[0] || null;
   }
   function aerialOf(st) {
     return (st.units || []).filter(function (x) { return x.type === 'ladder'; })[0] || null;
   }
   function unitOf(r) {
-    var p = primary(r.st);
-    return (p && p.typed) ? p : (r.un || p);
+    var typed = (BC.store.get('stationUnits', {}) || {})[r.key];
+    if (typed) return { label: typed, type: (r.base || {}).type || 'engine', ok: true, typed: true };
+    return r.promo || r.base;
   }
-  function orderByTime() { S.rows.sort(function (a, b) { return a.secs - b.secs; }); orderRows(); }
   function active() { return S.rows.filter(function (r) { return !r.skip; }); }
 
   /* Put the rows in the order the units are due. Drive time first; then the
@@ -196,7 +207,7 @@
   function orderRows() {
     var A = BC.AGENCY, K = slots(BC.getScenario($('#scnPick').value)).line.length;
     var act = active();
-    S.rows.forEach(function (r) { r.un = null; r.why = ''; });
+    S.rows.forEach(function (r) { r.promo = null; r.why = ''; });
     if (!act.length) return;
     var card = (A.runCards || {})[act[0].st.id];
     if (card) {
@@ -210,10 +221,11 @@
     var lim = (A.aerialWithinMin || 10) * 60;
     var has = act.slice(0, K).some(function (r) { var u = unitOf(r); return u && u.type === 'ladder'; });
     if (!has && act.length > K) {
-      var cand = act.slice(K).filter(function (r) { return aerialOf(r.st) && r.secs <= lim; })
-                    .sort(function (a, b) { return a.secs - b.secs; })[0];
+      var cand = act.slice(K).filter(function (r) {
+        return r.secs <= lim && ((r.base && r.base.type === 'ladder') || (!r.st.both && aerialOf(r.st)));
+      }).sort(function (a, b) { return a.secs - b.secs; })[0];
       if (cand) {
-        cand.un = aerialOf(cand.st);
+        if (!cand.base || cand.base.type !== 'ladder') cand.promo = aerialOf(cand.st);
         cand.why = 'Closest aerial. The county plan sends one when it is within ' + (A.aerialWithinMin || 10) + ' minutes.';
         S.rows.splice(S.rows.indexOf(cand), 1);
         S.rows.splice(S.rows.indexOf(act[K - 1]), 0, cand);
@@ -238,7 +250,7 @@
         (r.st.note ? '<small class="warnc">' + esc(r.st.note) + '</small>' : '') +
         (r.why ? '<small class="okc">' + esc(r.why) + '</small>' : '') + '</td><td>' +
         Math.max(1, Math.round(r.secs / 60)) + ' min</td><td>' +
-        '<input data-st="' + esc(r.st.id) + '" value="' + esc(un ? un.label : '') + '" placeholder="type the unit">' +
+        '<input data-row="' + i + '" value="' + esc(un ? un.label : '') + '" placeholder="type the unit">' +
         '<small class="' + flag[0] + '">' + esc(flag[1]) + '</small></td>' +
         '<td class="resp-ctl"><label title="Is this station responding?"><input type="checkbox" data-in="' + i + '"' +
         (r.skip ? '' : ' checked') + '></label>' +
@@ -250,15 +262,19 @@
       (S.chief ? '' : '<small class="' + (bc && first.st.bcOk ? 'okc">confirmed · covers ' + esc(stName(first.st))
         : 'warnc">' + (bc ? 'Public listing — check against CAD.' : 'not known for this station')) + '</small>') +
       '</td><td></td></tr>';
-    if (sl.ems) h += '<tr><td>EMS</td><td colspan="2"></td><td><input id="respEms" value="' +
-      esc(S.ems || BC.APPARATUS[sl.ems.id].label) + '"></td><td></td></tr>';
+    var med = S.med || { label: BC.APPARATUS[sl.ems ? sl.ems.id : ''] ? BC.APPARATUS[sl.ems.id].label : 'Med unit', ok: false, note: '' };
+    if (sl.ems) h += '<tr><td>Med unit</td><td colspan="2"><select id="respEmsLate">' +
+      [['0', 'Arrives on the scenario\'s timing'], ['300', 'Delayed — five minutes later'],
+       ['600', 'Delayed — ten minutes later']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (String(S.emsLate || 0) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select><small>Med units float. The closest one may be coming from a long way off.</small></td>' +
+      '<td><input id="respEms" value="' + esc(S.ems || med.label) + '">' +
+      (S.ems ? '' : '<small class="' + (med.ok ? 'okc' : 'warnc') + '">' + esc(med.note) + '</small>') + '</td><td></td></tr>';
     host.innerHTML = h + '</table><p class="hint">Untick a station that is not coming. ▲ moves one up the order.</p>';
-    BC.$$('#respTable input[data-st]').forEach(function (inp) {
+    BC.$$('#respTable input[data-row]').forEach(function (inp) {
       inp.onchange = function () {
-        var st = BC.AGENCY.stations.filter(function (s) { return s.id === inp.dataset.st; })[0];
-        var v = inp.value.trim(), same = (st.units || []).some(function (u) { return u.label === v; });
-        BC.Geo.setUnit(st.id, same ? '' : v);
-        if (same) S.rows.forEach(function (r) { if (r.st === st) r.un = st.units.filter(function (u) { return u.label === v; })[0]; });
+        var r = S.rows[+inp.dataset.row], v = inp.value.trim(), pack = r.promo || r.base;
+        BC.Geo.setUnit(r.key, (pack && pack.label === v) ? '' : v);
         renderResp();
       };
     });
@@ -272,6 +288,7 @@
     });
     if ($('#respChief')) $('#respChief').onchange = function () { S.chief = this.value.trim(); };
     if ($('#respEms')) $('#respEms').onchange = function () { S.ems = this.value.trim(); };
+    if ($('#respEmsLate')) $('#respEmsLate').onchange = function () { S.emsLate = +this.value; };
   }
 
   function buildBinding(scn) {
@@ -289,7 +306,9 @@
       homes[slot.id] = [r.st.lat, r.st.lon];
     });
     if (sl.chief && $('#respChief')) bind[sl.chief.id] = { label: $('#respChief').value.trim() || 'Battalion Chief' };
-    if (sl.ems && $('#respEms')) bind[sl.ems.id] = { label: $('#respEms').value.trim() || BC.APPARATUS[sl.ems.id].label };
+    if (sl.ems && $('#respEms')) bind[sl.ems.id] = {
+      label: $('#respEms').value.trim() || BC.APPARATUS[sl.ems.id].label,
+      offset: sl.ems.arriveSec + (S.emsLate || 0) };
     return { bind: bind, homes: homes };
   }
 

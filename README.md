@@ -223,13 +223,18 @@ not whatever is really there.
 - **You can still overrule it.** Untick a station that is not coming, and use
   ▲ to move one up. Station 16 starts unticked because it is not always
   staffed.
+- **Engine and ladder together.** New Smyrna Beach 50 and DeLand 81 and 83
+  staff both, so both come.
+- **The med unit** is a guess at who is likely: Med 151 around Station 14,
+  Med 44 in the northwest, Med 22 in the southeast, and otherwise a stand-in
+  number from the Volusia County EMS east or west range. Type the real one.
+  You can also make it arrive five or ten minutes late.
 - **The chief** is the battalion that covers the first-due station. Which
   city chief covers which city station is from public listings.
 - Drive times come from a public routing service that knows nothing about
   lights and sirens, bridges being up, or your run card. **Closest by road
   is not the same as next due.**
-- One station (DeLand 82) has no map position and will not come up. DeBary's
-  position is approximate.
+- DeBary's position is the road, not the building.
 - Station 17 is left out. Nothing about the airport is in this project.
 
 The map tiles and drive times are fetched from OpenStreetMap, Esri and the
@@ -327,7 +332,7 @@ E91: { label: 'Engine 91',    type: 'engine', staffing: 3, mutualAid: true },
 L11: { label: 'Ladder 11',    type: 'ladder', staffing: 4 },
 B10: { label: 'Battalion 10', type: 'chief',  staffing: 1 },
 E92: { label: 'Engine 92',    type: 'engine', staffing: 3, mutualAid: true },
-M1:  { label: 'Medic unit',   type: 'rescue', staffing: 2 },
+M151: { label: 'Med 151',     type: 'rescue', staffing: 2 },
 ```
 
 Scenario text never spells a unit name out. It writes the id in braces:
@@ -340,13 +345,13 @@ which is spoken as *"Engine 91 is on the scene, Level One staging on Alpha."*
 
 The **order of arrival** is per scenario, not here — each scenario gives each
 unit an `arriveSec`. As shipped: Engine 14 first due, then Engine 91, Ladder 11,
-the ambulance, Engine 92, and Battalion 10 last for the transfer of command.
+Med 151, Engine 92, and Battalion 10 last for the transfer of command.
 
 > **Check this against your own run cards before you use it to grade anyone.**
 > Engine 91, Ladder 11 and Battalion 10 came from a Station 14 officer.
 > **Engine 92 as fourth due has not been confirmed** — it is from a public
-> listing and is one of the next closest by road. The ambulance is called
-> "Medic unit" because its radio name is not known.
+> listing and is one of the next closest by road. Med 151 usually posts at
+> Station 14 but can be anywhere.
 
 ---
 

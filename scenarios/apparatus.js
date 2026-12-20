@@ -31,8 +31,8 @@
     E92: { label: 'Engine 92',    type: 'engine', staffing: 3,
            home: 'Ormond Beach', mutualAid: true },
 
-    /* The ambulance. Its radio name is not known, so it has no number. */
-    M1:  { label: 'Medic unit',   type: 'rescue', staffing: 2 }
+    /* The ambulance. Volusia County EMS; Med 151 usually posts at Station 14. */
+    M151: { label: 'Med 151',     type: 'rescue', staffing: 2 }
   };
 
   /* The name to speak for an id. An unknown id is returned unchanged rather

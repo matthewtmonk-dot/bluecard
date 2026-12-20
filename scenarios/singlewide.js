@@ -16,7 +16,7 @@ BC.scenario({
          'outside saying somebody is still in the back bedroom.',
 
   dispatch:
-    '{E14}, {E91}, {L11}, {B10}, {M1} — structure fire, ' +
+    '{E14}, {E91}, {L11}, {B10}, {M151} — structure fire, ' +
     'Pine Haven Mobile Estates, Lot 12. Caller is outside, advises her husband may ' +
     'still be in the back bedroom. Time out 22:47.',
 
@@ -120,9 +120,9 @@ BC.scenario({
         { on: 'enroute', at: 100, text: '{B10} responding, five minutes out.' },
         { on: 'arrive', text: '{B10} to Command, on the scene. Are you ready for a transfer of command?' }
       ] },
-    { id: 'M1', arriveSec: 160,
+    { id: 'M151', arriveSec: 160,
       role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: '{M1} on the scene, staging on Alpha.' }] }
+      script: [{ on: 'arrive', text: '{M151} on the scene, staging on Alpha.' }] }
   ],
 
   injects: [
