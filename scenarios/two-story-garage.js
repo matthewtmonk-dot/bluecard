@@ -39,12 +39,22 @@ BC.scenario({
     sizeUnscored: true
   },
 
+  /* ── Pictures ─────────────────────────────────────────────────────
+     Every picture of this house is a generated photograph of the same
+     building. stageBy 'spread' picks the Alpha picture from how far the fire
+     has got, not just how hot the worst room is: the garage alone is s2,
+     fire in a second compartment is s3, the building going is s4, and once it
+     has burned a knocked-down fire shows the wet, charred s0.
+     approach: the four ride-in pictures, <base>0 to <base>3. */
+  stageBy: 'spread',
+  approach: { base: 'img/two-story-ap' },
+
   /* ── What you can see, from where ──────────────────────────────── */
   views: {
     A: {
       name: 'Alpha', label: 'Alpha / front',
-      img: 'img/two-story-alpha.jpg', imgSm: 'img/two-story-alpha-sm.jpg',
-         stages: 'img/two-story-alpha',
+      img: 'img/two-story-alpha-s2.jpg', imgSm: 'img/two-story-alpha-s2-sm.jpg',
+      stages: 'img/two-story-alpha',
       desc: 'Two-story single-family, stucco over frame, asphalt shingle. Attached ' +
             'two-car garage on the Delta end is fully involved, fire venting out the ' +
             'garage opening and lapping up the Delta corner. Fire is into the eave and ' +
@@ -52,16 +62,18 @@ BC.scenario({
             'Driveway is clear. No occupants visible.',
       /* where fire and smoke are painted on this photo, 0–1 of the frame */
       fx: [
-        { x: 0.69, y: 0.56, r: 0.11 },                          // garage opening
-        { x: 0.71, y: 0.33, r: 0.07 },                          // 2nd floor windows
-        { x: 0.70, y: 0.20, r: 0.07 },                          // eave / roof line
-        { x: 0.73, y: 0.10, r: 0.11, kind: 'smoke', drift: 14 } // column
+        { x: 0.71, y: 0.57, r: 0.11 },                          // garage opening
+        { x: 0.70, y: 0.30, r: 0.05 },                          // window over the garage
+        { x: 0.72, y: 0.41, r: 0.06 },                          // eave over the garage
+        { x: 0.82, y: 0.13, r: 0.12, kind: 'smoke', drift: 14 } // column
       ],
       reveals: ['problem', 'problemLocation', 'height', 'occupancy']
     },
     B: {
       name: 'Bravo', label: 'Bravo / left',
-      img: null,
+      img: 'img/two-story-bravo-s2.jpg', imgSm: 'img/two-story-bravo-s2-sm.jpg', baked: true,
+      photoStages: [1, 2, 3, 4],
+      fx: [{ x: 0.37, y: 0.20, r: 0.12, kind: 'smoke', drift: 10 }],
       desc: 'You get about fifteen feet down the Bravo side and stop at a six-foot ' +
             'privacy fence with a padlocked gate. You cannot see past it to Charlie. ' +
             'Nothing showing on the Bravo wall from where you are standing. ' +
@@ -74,18 +86,38 @@ BC.scenario({
     },
     C: {
       name: 'Charlie', label: 'Charlie / rear',
-      img: null,
+      /* only the working-fire picture exists so far; at other stages the
+         side falls back to words */
+      img: 'img/two-story-charlie-s2.jpg', imgSm: 'img/two-story-charlie-s2-sm.jpg', baked: true,
+      photoStages: [2, 3, 4],
+      fx: [
+        { x: 0.31, y: 0.33, r: 0.05 },                          // corner window
+        { x: 0.21, y: 0.45, r: 0.05 },                          // Charlie/Delta corner
+        { x: 0.22, y: 0.14, r: 0.12, kind: 'smoke', drift: 10 }
+      ],
+      descOut: 'Fire is knocked down at the Charlie/Delta corner. The corner window is ' +
+               'burned out with soot above it. Light smoke and steam from the rear eave.',
       desc: 'Not visible from your position. Reaching Charlie means going around the ' +
             'Delta side past the fire, or having another company report it.',
       needsUnitOnSide: true,
-      desc2: 'Sliding glass door on the first floor, standing open. Light smoke pushing ' +
-             'from the second-floor windows under pressure. A screened pool enclosure ' +
-             'runs the length of the Charlie side and will slow any ladder work.',
+      desc2: 'Fire is venting from the second-floor window at the Charlie/Delta corner ' +
+             'and running up the corner to the eave. Heavy black smoke from the rear ' +
+             'eave at that end. The rest of the Charlie side is clear: sliding glass ' +
+             'door on the first floor is closed, nothing showing at the other windows. ' +
+             'Fenced back yard.',
       reveals: ['charlie']
     },
     D: {
       name: 'Delta', label: 'Delta / right',
-      img: null,
+      img: 'img/two-story-delta-s2.jpg', imgSm: 'img/two-story-delta-s2-sm.jpg', baked: true,
+      photoStages: [2, 3, 4],
+      fx: [
+        { x: 0.07, y: 0.50, r: 0.10 },                          // garage opening
+        { x: 0.38, y: 0.30, r: 0.07 },                          // soffit
+        { x: 0.64, y: 0.30, r: 0.12, kind: 'smoke', drift: 16 }
+      ],
+      descOut: 'Fire is knocked down on the Delta side. The garage opening is charred and ' +
+               'the soffit is burned away. Steam and light smoke. The gas meter is on this wall.',
       desc: 'The fire side. Garage is fully involved and venting through the overhead ' +
             'door opening. Fire has taken the soffit and is into the attic. Heavy black ' +
             'smoke, low and pushing. The gas meter is on this wall, about ten feet from ' +
@@ -101,7 +133,6 @@ BC.scenario({
     garage:   { x: 230, y: 95, w: 50,  h: 70, label: 'GAR' },
     driveway: { x: 232, y: 205, w: 46, h: 70 },
     street:   { y: 285 },
-    pool:     { x: 128, y: 34, w: 140, h: 42 },
     fence:    { x1: 112, y1: 90, x2: 112, y2: 215, label: 'locked gate' },
     hydrant:  { x: 58, y: 272 },
     stagingPts: [{ x: 40, y: 300 }, { x: 95, y: 302 }, { x: 150, y: 303 }, { x: 205, y: 302 }],

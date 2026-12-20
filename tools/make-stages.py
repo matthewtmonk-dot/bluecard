@@ -23,11 +23,8 @@ FULL_W, SM_W = 1400, 780
 FULL_Q, SM_Q = 78, 76
 
 SCENARIOS = {
-    'two-story-alpha': {
-        'seed': 11,
-        'fire': [(0.69, 0.56, 0.11), (0.71, 0.33, 0.07), (0.70, 0.20, 0.07)],
-        'column': (0.73, 0.10, 0.11, 14),
-    },
+    # two-story-alpha is not here any more: it has real pictures of every
+    # stage (see tools/import-pictures.py), and this script must not overwrite them.
     'single-story-alpha': {
         'seed': 23,
         'fire': [(0.70, 0.52, 0.12), (0.72, 0.27, 0.10)],

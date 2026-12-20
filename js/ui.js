@@ -62,21 +62,21 @@
 
     var note = $('#sceneNote'), blocked = $('#sceneBlocked');
 
-    if (v.img) {
-      this.showPhoto(this.photoFor(v, this.shownLevel()),
-                     v.label + ' — ' + scn.title);
+    var hidden = v.needsUnitOnSide && !this.unitOnSide(this.side);
+    var photo = this.viewPhoto(v), out = !hidden && v.descOut && this.stageNow() === 0;
+    var words = hidden ? v.desc : out ? v.descOut : (v.desc2 || v.desc);
+    if (photo) {
+      this.showPhoto(photo, v.label + ' — ' + scn.title);
     } else {
       this.hidePhoto();
     }
 
-    /* no photo for this side yet → draw the description as the view */
-    if (!v.img) {
+    /* no photo to show for this side right now → draw the description as the view */
+    if (!photo) {
       blocked.hidden = false;
-      var hidden = v.needsUnitOnSide && !this.unitOnSide(this.side);
       blocked.innerHTML = '<div class="sb-in"><h3>' +
         esc(v.blocked ? (v.blockedTitle || 'Obstructed') : v.label) + '</h3><p>' +
-        esc(v.blocked ? (v.blockedText || v.desc)
-            : hidden ? v.desc : (v.desc2 || v.desc)) + '</p></div>';
+        esc(v.blocked ? (v.blockedText || v.desc) : words) + '</p></div>';
     } else {
       blocked.hidden = true;
     }
@@ -84,14 +84,14 @@
     /* conditions line */
     var worst = e.worstComp();
     note.hidden = false;
-    note.textContent = v.desc;
+    note.textContent = (photo && v.blocked && v.blockedText) ? v.desc + ' ' + v.blockedText : words;
     note.title = 'Click to collapse or expand';
     note.onclick = function () { note.classList.toggle('min'); };
 
     /* fire effects, keyed to how bad it actually is */
     var zones = v.fx || BC.FX.defaultZones(scn, this.side);
     var lvl = e.sceneLevel();
-    if (!v.img) BC.FX.set([], 0);
+    if (!photo) BC.FX.set([], 0);
     else BC.FX.set(zones, this.side === 'A' || this.side === 'D' ? lvl : Math.min(2, lvl));
 
     this.renderSceneFoot();
@@ -104,12 +104,16 @@
     if (!v) return;
     var lvl = e.sceneLevel();
     var shown = (this.side === 'A' || this.side === 'D') ? lvl : Math.min(2, lvl);
-    if (!v.img) { BC.FX.setIntensity(0); return; }
+    var photo = this.viewPhoto(v);
+    /* a side whose picture comes or goes with the stage needs the whole
+       panel redrawn, not just the photo swapped */
+    if (!!photo !== !!this.photoSrc) { this.renderScene(); return; }
+    if (!photo) { BC.FX.setIntensity(0); return; }
     BC.FX.setIntensity(shown);
     /* With a stage ladder the picture already carries the smoke, soot and
        grade for this level, so the canvas only has to supply movement. */
-    BC.FX.damp = v.stages ? 0.5 : 1;
-    this.showPhoto(this.photoFor(v, shown), null);
+    BC.FX.damp = (v.stages || v.baked) ? 0.5 : 1;
+    this.showPhoto(photo, null);
   };
 
 
@@ -126,13 +130,24 @@
     return (this.side === 'A' || this.side === 'D') ? lvl : Math.min(2, lvl);
   };
 
-  UI.photoFor = function (v, lvl) {
+  /* Which of the five pictures the fire is at right now. */
+  UI.stageNow = function () {
+    var e = this.eng;
+    if (e.scn.stageBy === 'spread' && e.sceneStage) return e.sceneStage();
+    return STAGE_FOR[BC.clamp(this.shownLevel(), 0, 5)];
+  };
+
+  /* The picture for this side at this moment, or null when there is none to
+     show: no picture made, nobody on that side to see it, or no picture of
+     that side for the stage the fire is at. */
+  UI.viewPhoto = function (v) {
+    if (!v.img) return null;
+    if (v.needsUnitOnSide && !this.unitOnSide(this.side)) return null;
+    var st = this.stageNow();
+    if (v.photoStages && v.photoStages.indexOf(st) < 0) return null;
     /* the small image ladder is for phones — same test as the layout */
     var sm = BC.App && BC.App.isNarrow ? BC.App.isNarrow() : window.innerWidth < 860;
-    if (v.stages) {
-      return v.stages + '-s' + STAGE_FOR[BC.clamp(lvl, 0, 5)] +
-             (sm ? '-sm' : '') + '.jpg';
-    }
+    if (v.stages) return v.stages + '-s' + st + (sm ? '-sm' : '') + '.jpg';
     return (sm && v.imgSm) ? v.imgSm : v.img;
   };
 
@@ -148,6 +163,16 @@
     var pre = new Image();
     var put = function () {
       if (self.photoSrc !== src) return;      /* a newer stage won the race */
+      /* the picture and the smoke drawn over it share one box in the
+         picture's own shape, so the whole building is always in view and the
+         smoke sits where the fire is */
+      if (pre.naturalWidth && pre.naturalHeight) {
+        var ar = (pre.naturalWidth / pre.naturalHeight).toFixed(4), st = $('#sceneStage');
+        if (st && st.style.getPropertyValue('--ar') !== ar) {
+          st.style.setProperty('--ar', ar);
+          if (BC.FX && BC.FX.size) BC.FX.size();
+        }
+      }
       back.src = src;
       back.style.opacity = '1';
       front.style.opacity = '0';
@@ -169,7 +194,9 @@
      the picture is already there when the fire moves. */
   UI.preloadNear = function (src) {
     var m = /-s(\d)(-sm)?\.jpg$/.exec(src || '');
-    if (!m) return;
+    var v = this.eng && this.eng.scn.views[this.side];
+    /* only a side with a full ladder has neighbours to fetch */
+    if (!m || !v || !v.stages || src.indexOf(v.stages + '-s') !== 0) return;
     var n = +m[1];
     [n - 1, n + 1].forEach(function (k) {
       if (k < 0 || k > 4) return;

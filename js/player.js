@@ -270,25 +270,39 @@
     }
     var f = e.clock / Math.max(1, u.arriveSec), sess = (BC.App && BC.App.session) || {};
     var hasMap = !!(sess.pin && typeof fetch === 'function' && location.protocol !== 'file:');
-    var phase = (!e.running && !e.clock) ? 'wait' : f < 0.4 ? 'route' : f < 0.68 ? 'street' : f < 0.86 ? 'far' : 'near';
+    /* a scenario with its own ride-in pictures shows them; the route map
+       still comes first when the fire was pinned on the map */
+    var ap = e.scn.approach && e.scn.approach.base;
+    var phase = (!e.running && !e.clock) ? 'wait'
+      : ap ? ((hasMap && f < 0.26) ? 'route' : f < 0.46 ? 'aerial' : f < 0.64 ? 'street' : f < 0.82 ? 'far' : 'near')
+      : f < 0.4 ? 'route' : f < 0.68 ? 'street' : f < 0.86 ? 'far' : 'near';
     var eta = BC.fmtClock(Math.max(0, u.arriveSec - e.clock));
     ov.hidden = false;
     var cap = $('#apCap');
     var titles = {
       wait: ['Stand by', u.label + (u.home ? ' · ' + u.home : '')],
       route: ['Responding', (u.home ? 'From ' + u.home + ' · ' : '') + 'on scene in ' + eta],
+      aerial: ['Responding', e.address + ' · on scene in ' + eta],
       street: ['Turning in', e.address + ' · ' + eta],
       far: ['Down the block', 'What can you see from here? · ' + eta],
       near: ['Pulling up', 'Get your report ready · ' + eta]
     };
     cap.innerHTML = '<b>' + esc(titles[phase][0]) + '</b><span>' + esc(titles[phase][1]) + '</span>';
-    stage.classList.toggle('ap-far', phase === 'far');
-    stage.classList.toggle('ap-near', phase === 'near');
-    ov.classList.toggle('see-through', phase === 'far' || phase === 'near');
+    var shot = ap ? { aerial: 0, street: 1, far: 2, near: 3 }[phase] : null;
+    stage.classList.toggle('ap-far', shot == null && phase === 'far');
+    stage.classList.toggle('ap-near', shot == null && phase === 'near');
+    ov.classList.toggle('see-through', shot == null && (phase === 'far' || phase === 'near'));
     if (phase === P.phase) return;
     P.phase = phase;
     var host = $('#apMap');
     host.innerHTML = ''; host.className = ''; P.map = null;
+    if (shot != null) {
+      var sm = BC.App && BC.App.isNarrow && BC.App.isNarrow() ? '-sm' : '';
+      host.className = 'ap-photo';
+      host.innerHTML = '<img alt="' + esc(titles[phase][0]) + '" src="' + esc(ap + shot + sm + '.jpg') + '">';
+      if (shot < 3) { var nx = new Image(); nx.src = ap + (shot + 1) + sm + '.jpg'; }
+      return;
+    }
     if (phase === 'far' || phase === 'near') return;
     if (!hasMap || phase === 'wait') {
       host.className = 'ap-text';

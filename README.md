@@ -488,3 +488,19 @@ or `serve.py`.
 **Someone's phone will not record.** Browsers only allow microphone access over
 `https://` or on `localhost`. GitHub Pages is https, so it works there. On
 `serve.py` (plain http) push-to-talk will be refused — type, or use real radios.
+
+## Pictures of each house
+
+The two-story house has its own photographs: six of the front (clean, smoke
+only, garage fire, extended, building lost, fire out), one each of the other
+three sides at the garage-fire stage, and four ride-in pictures (aerial, three
+blocks out, half a block out, pulling up).
+
+Files are named `img/<house>-<side>-s<stage>.jpg`, with a `-sm` copy for phones,
+and `img/<house>-ap0.jpg` to `-ap3.jpg` for the ride-in. To add a batch, put the
+names in `tools/import-pictures.py` and run it on the folder holding the
+originals; it only reads them.
+
+Where a side has no picture for the stage the fire is at, the app shows the
+written description instead. The other two houses still use pictures derived
+from one photograph (`tools/make-stages.py`).

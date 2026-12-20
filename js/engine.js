@@ -159,7 +159,7 @@
     this.clock++;
     this.stepUnits();
     this.stepAir();
-    this.stepFire();
+    this.stepFire(); this.markPeaks();
     this.stepVictims();
     this.stepBenchmarks();
     this.stepScripts();
@@ -354,6 +354,33 @@
      a CAN report should describe what is still burning. For the picture we
      want the opposite: a building that has gone is the worst it ever looked,
      and the scene must not quietly reset to "fire out" at that moment. */
+  /* How far the fire has got, as one of the five picture stages (0 out,
+     1 smoke only, 2 working fire, 3 extended, 4 building lost). Used by
+     scenarios whose pictures are real photographs of each stage. A fire that
+     has burned and been knocked back shows as 0, the charred after-picture,
+     never as the untouched building with smoke coming from it. */
+  Engine.prototype.sceneStage = function () {
+    var self = this, top = 0, burning = 0, gone = 0, peak = 0;
+    Object.keys(this.fire.comps).forEach(function (id) {
+      var c = self.fire.comps[id], l = c.level || 0;
+      top = Math.max(top, l); peak = Math.max(peak, c.peak || l);
+      if (l >= 3) burning++;
+      if (l >= 5) gone++;
+    });
+    if (gone >= 2 || (gone >= 1 && burning >= 3)) return 4;
+    if (burning >= 2) return 3;
+    if (top >= 3) return 2;
+    if (top >= 1) return peak >= 3 ? 0 : 1;
+    return 0;
+  };
+  Engine.prototype.markPeaks = function () {
+    var self = this;
+    Object.keys(this.fire.comps).forEach(function (id) {
+      var c = self.fire.comps[id];
+      c.peak = Math.max(c.peak || 0, c.level || 0);
+    });
+  };
+
   Engine.prototype.sceneLevel = function () {
     var self = this, n = 0;
     Object.keys(this.fire.comps).forEach(function (id) {
