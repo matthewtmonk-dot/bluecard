@@ -8,7 +8,7 @@
     this.eng = engine;
     this.enabled = {};          // unitId -> true when the computer runs it
     this.queue = [];            // delayed utterances
-    this.wrongChance = 0.18;    // how often a readback comes back wrong
+    this.wrongChance = 0;       // computer-run crews always repeat an order back correctly
     this.bind();
   }
 

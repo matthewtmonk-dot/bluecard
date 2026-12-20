@@ -95,7 +95,7 @@
         '<option value="test">Test — same controls, no hints</option>' +
         '</select></div>' +
         '<p class="hint">You are the first-arriving officer. Everyone else is run by the ' +
-        'computer: they read back, they sometimes read back wrong, and they tell you what ' +
+        'computer: they read back, and they tell you what ' +
         'they find. Give orders by picking a unit, a task, a location and an objective.</p>' +
         '<div class="btn-row" style="margin-top:14px"><button class="btn" id="go">Start</button></div>';
       this.wireBlurb();
