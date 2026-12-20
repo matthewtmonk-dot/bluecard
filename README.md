@@ -208,17 +208,28 @@ names the first-, second-, third- and fourth-due units from them. The street
 at the pin goes into the dispatch; the house is still the scenario's house,
 not whatever is really there.
 
-**All of this is a draft.** Read `data/volusia.js` before relying on it.
+**Still a draft.** Read `data/volusia.js` before relying on it.
 
-- Station positions come from OpenStreetMap and the county's public station
-  list. Station 18 has no position yet. DeBary and two Daytona Beach
-  stations are missing. Nobody at the department has checked the rest.
-- **Apparatus is only filled in where a member named it.** Every other
-  station shows an empty box: type the unit once and this device remembers
-  it. A unit number is never guessed from a station number.
+- **57 stations, county and cities.** Each one lists the companies that go on
+  a structure fire. A unit shown in green was read from a current county
+  document or named by a member. A unit shown in amber came from a public
+  listing, or its radio name is in doubt: check it against CAD. Type over any
+  name and this device remembers it.
+- **The order is drive time, then two corrections.** Where a member has said
+  who really comes (only Station 14 so far: Engine 91, then Ladder 11), that
+  order wins. And if no ladder is among the first units, the closest aerial
+  within ten minutes takes the last place, which is what the county's
+  first-alarm plan does.
+- **You can still overrule it.** Untick a station that is not coming, and use
+  ▲ to move one up. Station 16 starts unticked because it is not always
+  staffed.
+- **The chief** is the battalion that covers the first-due station. Which
+  city chief covers which city station is from public listings.
 - Drive times come from a public routing service that knows nothing about
   lights and sirens, bridges being up, or your run card. **Closest by road
-  is not the same as next due.** The table is there to be corrected.
+  is not the same as next due.**
+- One station (DeLand 82) has no map position and will not come up. DeBary's
+  position is approximate.
 - Station 17 is left out. Nothing about the airport is in this project.
 
 The map tiles and drive times are fetched from OpenStreetMap, Esri and the
@@ -315,8 +326,8 @@ E14: { label: 'Engine 14',    type: 'engine', staffing: 3 },
 E91: { label: 'Engine 91',    type: 'engine', staffing: 3, mutualAid: true },
 L11: { label: 'Ladder 11',    type: 'ladder', staffing: 4 },
 B10: { label: 'Battalion 10', type: 'chief',  staffing: 1 },
-E12: { label: 'Engine 12',    type: 'engine', staffing: 3 },
-R14: { label: 'Rescue 14',    type: 'rescue', staffing: 2 },
+E92: { label: 'Engine 92',    type: 'engine', staffing: 3, mutualAid: true },
+M1:  { label: 'Medic unit',   type: 'rescue', staffing: 2 },
 ```
 
 Scenario text never spells a unit name out. It writes the id in braces:
@@ -329,12 +340,13 @@ which is spoken as *"Engine 91 is on the scene, Level One staging on Alpha."*
 
 The **order of arrival** is per scenario, not here — each scenario gives each
 unit an `arriveSec`. As shipped: Engine 14 first due, then Engine 91, Ladder 11,
-Rescue 14, Engine 12, and Battalion 10 last for the transfer of command.
+the ambulance, Engine 92, and Battalion 10 last for the transfer of command.
 
 > **Check this against your own run cards before you use it to grade anyone.**
-> The response order above came from one conversation, not from a dispatch
-> document. **Rescue 14 in particular has not been confirmed** — it is in there
-> as the station-14 EMS unit, and if that is wrong, change or delete it.
+> Engine 91, Ladder 11 and Battalion 10 came from a Station 14 officer.
+> **Engine 92 as fourth due has not been confirmed** — it is from a public
+> listing and is one of the next closest by road. The ambulance is called
+> "Medic unit" because its radio name is not known.
 
 ---
 

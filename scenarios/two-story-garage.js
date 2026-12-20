@@ -15,7 +15,7 @@ BC.scenario({
          'floor. One occupant reported. Bravo side is fenced. Your 360 will not complete.',
 
   dispatch:
-    '{E14}, {E91}, {L11}, {B10}, {R14}, {E12} — respond to a ' +
+    '{E14}, {E91}, {L11}, {B10}, {M1}, {E92} — respond to a ' +
     'structure fire, 4218 Palm Grove Lane, cross of Palmetto. Caller advises heavy fire ' +
     'in the garage and reports one occupant may still be inside. Time out 14:31.',
 
@@ -184,9 +184,9 @@ BC.scenario({
       ]
     },
     {
-      id: 'E12', arriveSec: 230, role: 'Fourth due', seat: false,
+      id: 'E92', arriveSec: 230, role: 'Fourth due', seat: false,
       script: [
-        { on: 'arrive', text: '{E12} is on the scene, Level One staging on Alpha.' }
+        { on: 'arrive', text: '{E92} is on the scene, Level One staging on Alpha.' }
       ]
     },
     {
@@ -200,8 +200,8 @@ BC.scenario({
       ]
     },
     {
-      id: 'R14', arriveSec: 190, role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: '{R14} on the scene, staging on Alpha.' }]
+      id: 'M1', arriveSec: 190, role: 'EMS', seat: false,
+      script: [{ on: 'arrive', text: '{M1} on the scene, staging on Alpha.' }]
     }
   ],
 
@@ -228,8 +228,8 @@ BC.scenario({
       text: 'Engine 14 to Command, we have a problem with the supply — the hydrant on Alpha is not producing. We are on tank water.',
       effect: { waterProblem: true } },
     { id: 'i.gas',    label: 'Gas meter burning',
-      kind: 'priority', from: 'E12',
-      text: 'Priority traffic — {E12} to Command. The gas meter on the Delta wall is burning off. We need the gas company.',
+      kind: 'priority', from: 'E92',
+      text: 'Priority traffic — {E92} to Command. The gas meter on the Delta wall is burning off. We need the gas company.',
       effect: {} },
     { id: 'i.collapse', label: 'Partial collapse',
       kind: 'priority', from: 'B10',

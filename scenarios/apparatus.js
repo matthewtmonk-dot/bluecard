@@ -10,7 +10,7 @@
    becomes
        'Engine 91 is on the scene, Level One staging.'
 
-   type: engine | ladder | chief | rescue | squad | arff
+   type: engine | ladder | chief | rescue | squad
    ---------------------------------------------------------------------------- */
 (function (BC) {
 
@@ -18,17 +18,21 @@
     /* Station 14 — first due on these scenarios */
     E14: { label: 'Engine 14',    type: 'engine', staffing: 3,
            home: 'Station 14' },
-    R14: { label: 'Rescue 14',    type: 'rescue', staffing: 2,
-           home: 'Station 14' },
 
-    /* Closest in after Engine 14 */
+    /* Who runs with Engine 14, from a Station 14 officer: Engine 91 on almost
+       everything, then Ladder 11 from the south, and Battalion 10. */
     E91: { label: 'Engine 91',    type: 'engine', staffing: 3,
            home: 'Ormond Beach', mutualAid: true },
     L11: { label: 'Ladder 11',    type: 'ladder', staffing: 4 },
     B10: { label: 'Battalion 10', type: 'chief',  staffing: 1 },
 
-    /* In the county response, but farther out */
-    E12: { label: 'Engine 12',    type: 'engine', staffing: 3 }
+    /* Fourth due is NOT confirmed. Engine 92 is from a public listing and is
+       one of the next-closest by road. Change it here if the run card differs. */
+    E92: { label: 'Engine 92',    type: 'engine', staffing: 3,
+           home: 'Ormond Beach', mutualAid: true },
+
+    /* The ambulance. Its radio name is not known, so it has no number. */
+    M1:  { label: 'Medic unit',   type: 'rescue', staffing: 2 }
   };
 
   /* The name to speak for an id. An unknown id is returned unchanged rather

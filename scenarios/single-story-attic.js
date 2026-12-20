@@ -11,7 +11,7 @@ BC.scenario({
          'running the common attic. No occupant reported. The attic is the whole problem.',
 
   dispatch:
-    '{E14}, {E91}, {L11}, {B10}, {R14}, {E12} — structure fire, ' +
+    '{E14}, {E91}, {L11}, {B10}, {M1}, {E92} — structure fire, ' +
     '1420 Seaside Drive, cross of Halifax. Multiple callers reporting smoke and flames from ' +
     'the roof. No report of anyone trapped. Time out 09:12.',
 
@@ -106,9 +106,9 @@ BC.scenario({
     { id: 'L11', arriveSec: 150,
       role: 'Third due', seat: true,
       script: [{ on: 'arrive', text: '{L11} on the scene, staged on Alpha.' }] },
-    { id: 'E12', arriveSec: 215,
+    { id: 'E92', arriveSec: 215,
       role: 'Fourth due', seat: false,
-      script: [{ on: 'arrive', text: '{E12} on the scene, Level One staging.' }] },
+      script: [{ on: 'arrive', text: '{E92} on the scene, Level One staging.' }] },
     { id: 'B10', arriveSec: 320,
       role: 'Battalion chief', seat: true, isChief: true,
       note: 'You take the transfer. You own assume / confirm strategy / resource determination.',
@@ -116,9 +116,9 @@ BC.scenario({
         { on: 'enroute', at: 110, text: '{B10} responding, about five minutes out.' },
         { on: 'arrive', text: '{B10} to Command, on the scene. Are you ready for a transfer of command?' }
       ] },
-    { id: 'R14', arriveSec: 175,
+    { id: 'M1', arriveSec: 175,
       role: 'EMS', seat: false,
-      script: [{ on: 'arrive', text: '{R14} on the scene, staging on Alpha.' }] }
+      script: [{ on: 'arrive', text: '{M1} on the scene, staging on Alpha.' }] }
   ],
 
   injects: [
@@ -134,8 +134,8 @@ BC.scenario({
     { id: 'i.mayday', label: 'MAYDAY — caught in collapse', kind: 'mayday', from: 'E91',
       text: 'Mayday, Mayday, Mayday. {E91}, Firefighter Doyle. I am in the hallway off the living room, I am pinned under ceiling material and I need help getting out.',
       effect: { mayday: true } },
-    { id: 'i.power', label: 'Service drop down', kind: 'priority', from: 'E12',
-      text: 'Priority traffic — {E12} to Command. The service drop on the Delta side is down and energized. Keep everybody off the Delta/Charlie corner.',
+    { id: 'i.power', label: 'Service drop down', kind: 'priority', from: 'E92',
+      text: 'Priority traffic — {E92} to Command. The service drop on the Delta side is down and energized. Keep everybody off the Delta/Charlie corner.',
       effect: {} },
     { id: 'i.par', label: 'Request a PAR', kind: 'system', from: 'DISPATCH',
       text: 'Central to Command — twenty minute mark, standing by for a PAR.',
